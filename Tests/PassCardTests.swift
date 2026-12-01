@@ -732,9 +732,13 @@ final class PassCardTests: XCTestCase {
     }
 
     func testEventPassCodableRoundTrip() throws {
-        let pass = PassImport.pass(from: ImportedEvent(
+        var pass = PassImport.pass(from: ImportedEvent(
             title: "例会", start: Date(timeIntervalSince1970: 2_000_000_000),
             end: nil, location: nil, source: "提醒事项"))
+        // Whole-second createdAt on purpose: the `.iso8601` store encoder
+        // truncates sub-second precision, so a `Date()` default would make
+        // the whole-Pass comparison fail for a reason unrelated to import.
+        pass.createdAt = Date(timeIntervalSince1970: 2_000_000_000)
         let data = try Pass.storeEncoder().encode(pass)
         let restored = try Pass.storeDecoder().decode(Pass.self, from: data)
         XCTAssertEqual(restored, pass)
