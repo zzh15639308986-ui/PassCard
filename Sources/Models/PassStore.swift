@@ -126,8 +126,42 @@ final class PassStore: ObservableObject {
     func delete(ids: [UUID]) {
         let removing = Set(ids)
         PassReminders.cancel(ids: ids)
+        for id in ids { removeCover(id: id) }
         passes.removeAll { removing.contains($0.id) }
         save()
+    }
+
+    // MARK: - Custom covers
+
+    /// User-picked artwork (a movie poster screenshot, a brand logo) lives as
+    /// a file beside passes.json; the file's existence is the truth, so the
+    /// Pass schema stays untouched and old stores keep decoding.
+    private var coversDirectory: URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent("covers", isDirectory: true)
+    }
+
+    private func coverFile(id: UUID) -> URL {
+        coversDirectory.appendingPathComponent(id.uuidString + ".jpg")
+    }
+
+    func coverURL(for pass: Pass) -> URL? {
+        let url = coverFile(id: pass.id)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func setCover(_ imageData: Data, for pass: Pass) {
+        do {
+            try FileManager.default.createDirectory(at: coversDirectory,
+                                                    withIntermediateDirectories: true)
+            try ImagePreparer.prepare(imageData).data.write(to: coverFile(id: pass.id),
+                                                            options: .atomic)
+        } catch {
+            lastError = "封面保存失败：\(error.localizedDescription)"
+        }
+    }
+
+    func removeCover(id: UUID) {
+        try? FileManager.default.removeItem(at: coverFile(id: id))
     }
 
     func deleteAllCompleted() {

@@ -912,3 +912,32 @@ final class PassSeatMapAndWakeTests: XCTestCase {
         XCTAssertNil(PassMapsLink.navigationURL(destination: ""))
     }
 }
+
+// MARK: - Custom covers (user-supplied posters and brand images)
+
+final class PassCoverStoreTests: XCTestCase {
+    @MainActor
+    func testCoverLifecycleAndDeletionCleanup() throws {
+        let store = PassStore()
+        let pass = Pass(type: .movie, fields: ["title": .string("封面测试")])
+        store.insert(pass)
+        defer { store.delete(ids: [pass.id]) }
+
+        XCTAssertNil(store.coverURL(for: pass))
+
+        // Non-image bytes still exercise the file plumbing: ImagePreparer
+        // falls back to the original data when UIImage(data:) fails.
+        store.setCover(Data("not-an-image-but-bytes".utf8), for: pass)
+        let url = try XCTUnwrap(store.coverURL(for: pass))
+        XCTAssertFalse(try Data(contentsOf: url).isEmpty)
+
+        store.removeCover(id: pass.id)
+        XCTAssertNil(store.coverURL(for: pass))
+
+        // Deleting the pass must take its cover file with it.
+        store.setCover(Data("x".utf8), for: pass)
+        XCTAssertNotNil(store.coverURL(for: pass))
+        store.delete(ids: [pass.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+}

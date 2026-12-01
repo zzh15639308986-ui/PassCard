@@ -1,4 +1,5 @@
 import CoreImage
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -15,6 +16,7 @@ struct PassDetailView: View {
     @State private var shareNote: String?
     @State private var editingField: FieldEdit?
     @State private var editValue = ""
+    @State private var coverItem: PhotosPickerItem?
 
     /// Field-row edit target; identifiable by key for `alert(presenting:)`.
     private struct FieldEdit: Identifiable {
@@ -109,6 +111,22 @@ struct PassDetailView: View {
             } message: { item in
                 Text("「\(item.label)」的新内容。日期写成 2026-12-05 14:30 就行。")
             }
+            Section("封面") {
+                PhotosPicker(selection: $coverItem, matching: .images) {
+                    Label(store.coverURL(for: pass) == nil ? "从相册选一张封面" : "更换封面",
+                          systemImage: "photo.badge.plus")
+                }
+                if store.coverURL(for: pass) != nil {
+                    Button(role: .destructive) {
+                        store.removeCover(id: pass.id)
+                    } label: {
+                        Label("移除封面", systemImage: "photo.badge.minus")
+                    }
+                }
+                Text("电影票贴海报、会员券贴品牌图。图片只存在这台手机上。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("分享") {
                 Toggle("包含凭证码", isOn: $includeCodeInShare)
                 if let card = PassShareRenderer.render(pass: pass, includeCode: includeCodeInShare) {
@@ -135,17 +153,39 @@ struct PassDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .onChange(of: coverItem) { _, newValue in
+            guard let item = newValue else { return }
+            coverItem = nil
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self), !data.isEmpty {
+                    store.setCover(data, for: pass)
+                } else {
+                    store.lastError = "读不出这张图片的内容，换一张试试。"
+                }
+            }
+        }
     }
 
     private func header(_ pass: Pass) -> some View {
         HStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(pass.type.tint.opacity(0.15))
-                    .frame(width: 52, height: 52)
-                Image(systemName: pass.type.symbolName)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(pass.type.tint)
+            if let url = store.coverURL(for: pass), let cover = UIImage(contentsOfFile: url.path) {
+                // 浮屏 shows movie posters; ours are user-supplied — no legal
+                // bulk artwork source survives China networks (TMDB API is
+                // unreachable, iTunes CN has no movie catalog).
+                Image(uiImage: cover)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 60, height: 84)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            } else {
+                ZStack {
+                    Circle()
+                        .fill(pass.type.tint.opacity(0.15))
+                        .frame(width: 52, height: 52)
+                    Image(systemName: pass.type.symbolName)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(pass.type.tint)
+                }
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
