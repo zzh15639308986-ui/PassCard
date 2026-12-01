@@ -5,7 +5,7 @@ import WidgetKit
 struct PassCardLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: PassActivityAttributes.self) { context in
-            lockScreenView(context.state)
+            lockScreenView(context)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -58,18 +58,22 @@ struct PassCardLiveActivity: Widget {
         }
     }
 
-    private func lockScreenView(_ state: PassActivityAttributes.ContentState) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+    /// 浮屏 tints each card by pass type instead of one flat colour; the tint
+    /// rides in the attributes because Color itself is not Codable.
+    private func lockScreenView(_ context: ActivityViewContext<PassActivityAttributes>) -> some View {
+        let state = context.state
+        let type = PassType(rawValue: context.attributes.typeRaw) ?? .unknown
+        return HStack(alignment: .center, spacing: 12) {
             Image(systemName: state.symbolName)
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 42, height: 42)
-                .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+                .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(state.title)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)
 
                 Text(state.primary)
@@ -81,7 +85,7 @@ struct PassCardLiveActivity: Widget {
                 if !state.secondary.isEmpty {
                     Text(state.secondary)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.75))
                         .lineLimit(1)
                 }
             }
@@ -92,7 +96,7 @@ struct PassCardLiveActivity: Widget {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .activityBackgroundTint(.black.opacity(0.8))
+        .activityBackgroundTint(type.tint)
         .activitySystemActionForegroundColor(.white)
     }
 
@@ -104,7 +108,7 @@ struct PassCardLiveActivity: Widget {
                 if let verb = state.countdownVerb {
                     Text("距\(verb)")
                         .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.7))
                 }
                 Text(timerInterval: start...end, countsDown: true, showsHours: true)
                     .font(.subheadline.weight(.semibold).monospacedDigit())

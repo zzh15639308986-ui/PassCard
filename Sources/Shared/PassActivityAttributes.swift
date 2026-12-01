@@ -16,4 +16,7 @@ struct PassActivityAttributes: ActivityAttributes {
 
     var passID: UUID
     var kindLabel: String
+    /// PassType.rawValue as a plain string — Color is not Codable, so the
+    /// widget rebuilds the tint from the type instead.
+    var typeRaw: String
 }

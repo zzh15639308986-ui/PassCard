@@ -23,7 +23,9 @@ enum LiveActivityController {
         // Replacing rather than stacking keeps one pass from showing twice.
         end(for: pass.id)
 
-        let attributes = PassActivityAttributes(passID: pass.id, kindLabel: pass.type.label)
+        let attributes = PassActivityAttributes(passID: pass.id,
+                                                kindLabel: pass.type.label,
+                                                typeRaw: pass.type.rawValue)
         let state = PassActivityAttributes.ContentState(pass)
         _ = try Activity<PassActivityAttributes>.request(
             attributes: attributes,
