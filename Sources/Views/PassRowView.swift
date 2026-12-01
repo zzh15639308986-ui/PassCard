@@ -80,6 +80,12 @@ struct PassRowView: View {
                             .background(pass.type.tint.opacity(0.18), in: Capsule())
                             .foregroundStyle(pass.type.tint)
                     }
+                    if pass.hasReminder {
+                        Image(systemName: "bell.badge.fill")
+                            .font(.caption2)
+                            .foregroundStyle(pass.type.tint)
+                            .accessibilityLabel("已开启提醒")
+                    }
                 }
 
                 Text(presentation.primary)

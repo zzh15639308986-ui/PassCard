@@ -536,6 +536,109 @@ final class PassCardTests: XCTestCase {
         XCTAssertNil(PassReminders.fireDate(eventDate: now.addingTimeInterval(2), now: now))
     }
 
+    // MARK: - Review calendar and system-calendar export
+
+    private func utcGregorian(firstWeekday: Int) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.firstWeekday = firstWeekday
+        return calendar
+    }
+
+    func testMonthGridPadsToFullWeeks() {
+        // 1970-01-01 is a Thursday: Sunday-start needs four leading blanks and
+        // 4+31 fills five weeks exactly, so no trailing pad.
+        let calendar = utcGregorian(firstWeekday: 1)
+        let grid = PassHistoryModel.monthGrid(month: Date(timeIntervalSince1970: 0),
+                                              calendar: calendar)
+
+        XCTAssertEqual(grid.count, 35)
+        for index in 0..<4 { XCTAssertNil(grid[index]) }
+        let days = grid.compactMap { $0 }
+        XCTAssertEqual(days.count, 31)
+        XCTAssertEqual(calendar.component(.day, from: days[0]), 1)
+        XCTAssertEqual(calendar.component(.day, from: days[30]), 31)
+    }
+
+    func testMonthGridShiftsForMondayFirstWeekday() {
+        // zh_CN calendars usually start on Monday: the same Thursday now needs
+        // three leading blanks.
+        let calendar = utcGregorian(firstWeekday: 2)
+        let grid = PassHistoryModel.monthGrid(month: Date(timeIntervalSince1970: 0),
+                                              calendar: calendar)
+
+        XCTAssertEqual(grid.count, 35)
+        XCTAssertNil(grid[2])
+        XCTAssertEqual(calendar.component(.day, from: grid[3]!), 1)
+    }
+
+    func testCompletedByDayGroupsByStartOfDayAndSkipsActivePasses() {
+        let calendar = utcGregorian(firstWeekday: 1)
+        var jan2 = Pass(type: .train)
+        jan2.markCompleted(at: Date(timeIntervalSince1970: 86_400 + 43_200)) // Jan 2, 12:00
+        var jan3 = Pass(type: .movie)
+        jan3.markCompleted(at: Date(timeIntervalSince1970: 172_800 + 3_600)) // Jan 3, 01:00
+        let active = Pass(type: .ride)
+
+        let grouped = PassHistoryModel.completedByDay([jan2, jan3, active], calendar: calendar)
+
+        XCTAssertEqual(grouped.count, 2)
+        XCTAssertEqual(grouped[Date(timeIntervalSince1970: 86_400)]?.map(\.type), [.train])
+        XCTAssertEqual(grouped[Date(timeIntervalSince1970: 172_800)]?.map(\.type), [.movie])
+    }
+
+    func testEventDraftForTrainSpansDepartToArrive() throws {
+        let pass = try makePass("train", """
+        {"train_no":"G102","depart_at":"2099-11-28T14:30:00","arrive_at":"2099-11-28T19:28:00",
+         "from_station":"上海虹桥","to_station":"北京南","seat":"09F"}
+        """)
+        let draft = try XCTUnwrap(PassEventExport.draft(for: pass, now: Self.storedDate))
+
+        XCTAssertEqual(draft.title, "G102 上海虹桥 → 北京南")
+        XCTAssertEqual(draft.start, PassDateParser.parse("2099-11-28T14:30:00"))
+        XCTAssertEqual(draft.end, PassDateParser.parse("2099-11-28T19:28:00"))
+        XCTAssertEqual(draft.location, "上海虹桥")
+        XCTAssertTrue(draft.notes?.contains("座位：09F") == true, draft.notes ?? "")
+    }
+
+    func testFlightEventStartsAtBoardingAndEndsAtDeparture() throws {
+        let pass = try makePass("flight", """
+        {"flight_no":"MU5137","boarding_time":"2099-06-01T08:20:00","depart_at":"2099-06-01T09:00:00",
+         "from_airport":"上海浦东","to_airport":"北京首都"}
+        """)
+        let draft = try XCTUnwrap(PassEventExport.draft(for: pass, now: Self.storedDate))
+
+        XCTAssertEqual(draft.start, PassDateParser.parse("2099-06-01T08:20:00"))
+        XCTAssertEqual(draft.end, PassDateParser.parse("2099-06-01T09:00:00"))
+        XCTAssertEqual(draft.location, "上海浦东")
+    }
+
+    func testEventEndFallsBackToDurationThenTwoHours() throws {
+        let withDuration = try makePass("movie", """
+        {"title":"流浪地球3","cinema":"万达影城","start_at":"2099-02-10T19:30:00","duration_min":90}
+        """)
+        let movieDraft = try XCTUnwrap(PassEventExport.draft(for: withDuration, now: Self.storedDate))
+        XCTAssertEqual(movieDraft.end.timeIntervalSince(movieDraft.start), 90 * 60)
+        XCTAssertEqual(movieDraft.title, "流浪地球3（万达影城）")
+
+        let bare = try makePass("ride", #"{"ride_at":"2099-02-10T19:30:00","destination":"人民广场"}"#)
+        let rideDraft = try XCTUnwrap(PassEventExport.draft(for: bare, now: Self.storedDate))
+        XCTAssertEqual(rideDraft.end.timeIntervalSince(rideDraft.start), 2 * 3600)
+        XCTAssertEqual(rideDraft.location, "人民广场")
+    }
+
+    func testEventDraftRejectsCompletedPastAndUntimedPasses() throws {
+        var completed = try makePass("train", #"{"train_no":"G1","depart_at":"2099-01-01T08:00:00"}"#)
+        completed.markCompleted(at: Self.storedDate)
+        XCTAssertNil(PassEventExport.draft(for: completed, now: Self.storedDate))
+
+        let past = try makePass("train", #"{"train_no":"G1","depart_at":"2001-01-01T08:00:00"}"#)
+        XCTAssertNil(PassEventExport.draft(for: past, now: Self.storedDate))
+
+        let untimed = try makePass("voucher", #"{"code":"SAVE30","expires_at":"2099-01-01T00:00:00"}"#)
+        XCTAssertNil(PassEventExport.draft(for: untimed, now: Self.storedDate))
+    }
+
     /// High-entropy blocks, not flat colour: a flat PNG can compress below the
     /// re-encoded JPEG and make the byte assertion meaningless. Same format and
     /// quality in and out means fewer pixels has to mean fewer bytes.

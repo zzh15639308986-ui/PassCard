@@ -41,6 +41,9 @@ targets:
           - UIInterfaceOrientationPortrait
         NSPhotoLibraryUsageDescription: 需要访问相册以选择要识别的截图。
         NSCameraUsageDescription: 需要使用相机拍摄凭证。
+        NSCalendarsWriteOnlyAccessUsageDescription: 用于把车票、机票、电影票等凭证的时间写入系统日历。
+        NSRemindersFullAccessUsageDescription: 用于把凭证的场次提醒加入系统提醒事项。
+        NSRemindersUsageDescription: 用于把凭证的场次提醒加入系统提醒事项。
         # The backend is plain HTTP on a LAN address. NSAllowsLocalNetworking is
         # the sanctioned key for that; NSAllowsArbitraryLoads is here only so a
         # LAN IP cannot be blocked by an ATS edge case. DELETE IT BEFORE

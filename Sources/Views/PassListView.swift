@@ -9,6 +9,7 @@ struct PassListView: View {
     @State private var showAddOptions = false
     @State private var showCamera = false
     @State private var showPhotoPicker = false
+    @State private var showHistory = false
 
     var body: some View {
         NavigationStack {
@@ -20,6 +21,9 @@ struct PassListView: View {
                 }
             }
             .navigationTitle("凭证")
+            .navigationDestination(isPresented: $showHistory) {
+                PassHistoryView()
+            }
             .toolbar { toolbar }
             .overlay {
                 if store.isRecognizing {
@@ -103,6 +107,11 @@ struct PassListView: View {
                     showSettings = true
                 } label: {
                     Label("设置", systemImage: "gearshape")
+                }
+                Button {
+                    showHistory = true
+                } label: {
+                    Label("回顾日历", systemImage: "calendar")
                 }
                 if LiveActivityController.runningCount > 0 {
                     Button(role: .destructive) {

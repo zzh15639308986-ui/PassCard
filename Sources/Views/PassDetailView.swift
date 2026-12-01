@@ -11,6 +11,7 @@ struct PassDetailView: View {
     @EnvironmentObject private var store: PassStore
     @Environment(\.dismiss) private var dismiss
     @State private var includeCodeInShare = true
+    @State private var automationNote: String?
 
     var body: some View {
         Group {
@@ -53,6 +54,11 @@ struct PassDetailView: View {
             if !pass.isCompleted {
                 Section("提醒") {
                     reminderRow(pass)
+                }
+            }
+            if let draft = PassEventExport.draft(for: pass) {
+                Section("自动化") {
+                    automationRows(draft)
                 }
             }
             Section("全部字段") {
@@ -167,6 +173,45 @@ struct PassDetailView: View {
                     }
                 }
             })
+    }
+
+    /// 浮屏的「日历/提醒事项自动化」：把有时间点的凭证一键写进系统应用。
+    private func automationRows(_ draft: PassEventDraft) -> some View {
+        Group {
+            Button {
+                Task { @MainActor in
+                    do {
+                        try await PassEventKit.addToCalendar(draft)
+                        automationNote = "已添加到系统日历。"
+                    } catch {
+                        automationNote = error.localizedDescription
+                    }
+                }
+            } label: {
+                Label("添加到系统日历", systemImage: "calendar.badge.plus")
+            }
+            Button {
+                Task { @MainActor in
+                    do {
+                        try await PassEventKit.addToReminders(draft)
+                        automationNote = "已添加到提醒事项。"
+                    } catch {
+                        automationNote = error.localizedDescription
+                    }
+                }
+            } label: {
+                Label("添加到提醒事项", systemImage: "checklist")
+            }
+            if let automationNote {
+                Text(automationNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("以 \(PassFormatter.dateTime(draft.start)) 开始写入系统应用，随时可在日历或提醒事项里删除。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     private func actionButtons(_ pass: Pass) -> some View {
