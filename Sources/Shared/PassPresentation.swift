@@ -25,6 +25,7 @@ extension PassType {
         case .ride: return .green
         case .voucher: return .purple
         case .subscription: return .teal
+        case .event: return .cyan
         case .unknown: return .gray
         }
     }
@@ -181,6 +182,17 @@ extension Pass {
                 ]),
                 countdownEnd: futureDate(f.date("next_charge_at")),
                 countdownLabel: countdownLabel(for: f.date("next_charge_at"), verb: "扣款"))
+
+        case .event:
+            return PassPresentation(
+                title: f.text("title") ?? "日程",
+                primary: f.date("start_at").map { PassFormatter.dateTime($0) } ?? "—",
+                secondary: compact([
+                    f.text("location"),
+                    f.text("notes"),
+                ]),
+                countdownEnd: futureDate(f.date("start_at")),
+                countdownLabel: countdownLabel(for: f.date("start_at"), verb: "开始"))
 
         case .unknown:
             return PassPresentation(

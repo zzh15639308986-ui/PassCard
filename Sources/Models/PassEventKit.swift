@@ -73,4 +73,55 @@ enum PassEventKit {
             }
         }
     }
+
+    // MARK: - Import (浮屏's 「提醒事项和日历自动导进来」)
+
+    static func fetchUpcomingEvents(withinDays days: Int = 14) async throws -> [ImportedEvent] {
+        // Reading needs full access; the write-only grant used for export
+        // cannot see existing events.
+        let granted = try await requestAccess { handler in
+            eventStore.requestFullAccessToEvents(completion: handler)
+        }
+        guard granted else { throw PassEventKitError.calendarAccessDenied }
+
+        let calendar = Calendar.current
+        let start = Date()
+        guard let end = calendar.date(byAdding: .day, value: days, to: start) else { return [] }
+        let predicate = eventStore.predicateForEvents(withStart: start, end: end, calendars: nil)
+        return eventStore.events(matching: predicate).map { event in
+            ImportedEvent(title: event.title?.isEmpty == false ? event.title! : "日程",
+                          start: event.startDate,
+                          end: event.endDate,
+                          location: event.location,
+                          source: event.calendar.title)
+        }
+    }
+
+    static func fetchUpcomingReminders(withinDays days: Int = 14) async throws -> [ImportedEvent] {
+        let granted = try await requestAccess { handler in
+            eventStore.requestFullAccessToReminders(completion: handler)
+        }
+        guard granted else { throw PassEventKitError.remindersAccessDenied }
+
+        let reminders = try await withCheckedThrowingContinuation {
+            (continuation: CheckedContinuation<[EKReminder], Error>) in
+            eventStore.fetchReminders(matching: nil) { list in
+                continuation.resume(returning: list ?? [])
+            }
+        }
+        let calendar = Calendar.current
+        let now = Date()
+        guard let horizon = calendar.date(byAdding: .day, value: days, to: now) else { return [] }
+        return reminders.compactMap { reminder in
+            guard !reminder.isCompleted,
+                  let components = reminder.dueDateComponents,
+                  let due = calendar.date(from: components),
+                  due > now, due <= horizon else { return nil }
+            return ImportedEvent(title: reminder.title?.isEmpty == false ? reminder.title! : "提醒",
+                                 start: due,
+                                 end: nil,
+                                 location: nil,
+                                 source: "提醒事项")
+        }
+    }
 }

@@ -135,6 +135,18 @@ final class PassStore: ObservableObject {
         save()
     }
 
+    /// Returns how many events were actually added; duplicates of passes
+    /// already imported are skipped.
+    @discardableResult
+    func importSchedule(_ events: [ImportedEvent]) -> Int {
+        let fresh = PassImport.dedupe(events, against: passes)
+        for event in fresh {
+            passes.insert(PassImport.pass(from: event), at: 0)
+        }
+        if !fresh.isEmpty { save() }
+        return fresh.count
+    }
+
     // MARK: - Persistence
 
     private func load() {

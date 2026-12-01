@@ -123,7 +123,9 @@ final class PassCardTests: XCTestCase {
             XCTAssertFalse(decoded?.label.isEmpty ?? true, "\(identifier) has no label")
             XCTAssertFalse(decoded?.symbolName.isEmpty ?? true, "\(identifier) has no symbol")
         }
-        XCTAssertEqual(PassType.allCases.count, identifiers.count)
+        XCTAssertEqual(PassType.allCases.count, identifiers.count + 1,
+                       "only the local-only .event type may exceed the backend list")
+        XCTAssertEqual(PassType(rawValue: "event"), .event)
     }
 
     /// `unknown` results skip the backend's field normalisation, so the model
@@ -693,6 +695,50 @@ final class PassCardTests: XCTestCase {
         XCTAssertEqual(calendar.component(.hour, from: parsed!), 14)
         XCTAssertEqual(calendar.component(.minute, from: parsed!), 30)
         XCTAssertNotNil(PassDateParser.parse("2026-12-05 14:30:00"))
+    }
+
+    // MARK: - Calendar/Reminders import
+
+    func testImportedEventBecomesAnEventPass() {
+        let start = Date(timeIntervalSince1970: 2_000_000_000) // 2033, future
+        let event = ImportedEvent(title: "洗牙复诊",
+                                  start: start,
+                                  end: start.addingTimeInterval(3600),
+                                  location: "朝阳医院",
+                                  source: "工作")
+        let pass = PassImport.pass(from: event)
+
+        XCTAssertEqual(pass.type, .event)
+        XCTAssertEqual(pass.presentation.title, "洗牙复诊")
+        XCTAssertEqual(pass.fields.text("location"), "朝阳医院")
+        XCTAssertEqual(pass.fields.text("notes"), "来自工作")
+        XCTAssertNotNil(pass.fields.end_at"))
+        // The stored start_at must round-trip through the same parser the
+        // presentation reads, or the countdown silently disappears.
+        XCTAssertEqual(pass.fields.date("start_at"), PassDateParser.parse(PassImport.iso(start)))
+        XCTAssertEqual(pass.presentation.countdownEnd, PassDateParser.parse(PassImport.iso(start)))
+        XCTAssertEqual(pass.presentation.countdownLabel, "开始")
+    }
+
+    func testImportDedupeSkipsExistingAndInBatchDuplicates() {
+        let start = Date(timeIntervalSince1970: 2_000_000_000)
+        let event = ImportedEvent(title: "洗牙复诊", start: start, end: nil, location: nil, source: nil)
+        let existing = PassImport.pass(from: event)
+        let other = ImportedEvent(title: "例会", start: start.addingTimeInterval(86_400),
+                                  end: nil, location: nil, source: nil)
+
+        let fresh = PassImport.dedupe([event, event, other], against: [existing])
+        XCTAssertEqual(fresh, [other])
+    }
+
+    func testEventPassCodableRoundTrip() throws {
+        let pass = PassImport.pass(from: ImportedEvent(
+            title: "例会", start: Date(timeIntervalSince1970: 2_000_000_000),
+            end: nil, location: nil, source: "提醒事项"))
+        let data = try Pass.storeEncoder().encode(pass)
+        let restored = try Pass.storeDecoder().decode(Pass.self, from: data)
+        XCTAssertEqual(restored, pass)
+        XCTAssertEqual(restored.type, .event)
     }
 
     /// High-entropy blocks, not flat colour: a flat PNG can compress below the

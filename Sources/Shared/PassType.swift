@@ -1,6 +1,8 @@
 import Foundation
 
 /// Raw values match the `type` strings emitted by the recognition backend.
+/// `event` is the one exception: it is created locally by the system
+/// Calendar/Reminders import and never arrives from recognition.
 enum PassType: String, Codable, CaseIterable, Equatable, Hashable {
     case pickupFood = "pickup_food"
     case pickupParcel = "pickup_parcel"
@@ -11,6 +13,7 @@ enum PassType: String, Codable, CaseIterable, Equatable, Hashable {
     case ride
     case voucher
     case subscription
+    case event
     case unknown
 
     var label: String {
@@ -24,6 +27,7 @@ enum PassType: String, Codable, CaseIterable, Equatable, Hashable {
         case .ride: return "打车"
         case .voucher: return "兑换券"
         case .subscription: return "订阅"
+        case .event: return "日程"
         case .unknown: return "未识别"
         }
     }
@@ -39,6 +43,7 @@ enum PassType: String, Codable, CaseIterable, Equatable, Hashable {
         case .ride: return "car.fill"
         case .voucher: return "gift.fill"
         case .subscription: return "arrow.triangle.2.circlepath"
+        case .event: return "calendar"
         case .unknown: return "questionmark.square.dashed"
         }
     }
@@ -55,7 +60,7 @@ enum PassType: String, Codable, CaseIterable, Equatable, Hashable {
         case .ride: return "已下车"
         case .voucher: return "已使用"
         case .subscription: return "已退订"
-        case .unknown: return "已完成"
+        case .event, .unknown: return "已完成"
         }
     }
 

@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 struct PassListView: View {
     @EnvironmentObject private var store: PassStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var pickerItem: PhotosPickerItem?
     @State private var showSettings = false
     @State private var showAddOptions = false
@@ -46,6 +47,13 @@ struct PassListView: View {
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
             }
             .toolbar { toolbar }
+            .onAppear {
+                if PendingAppAction.consumeAdd() { showAddOptions = true }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                // The Shortcuts intent may fire while the app is already open.
+                if phase == .active, PendingAppAction.consumeAdd() { showAddOptions = true }
+            }
             .overlay {
                 if store.isRecognizing {
                     RecognizingOverlay(message: store.progressMessage,
@@ -83,7 +91,7 @@ struct PassListView: View {
             pickerItem = nil
             Task { await load(item) }
         }
-        .alert("识别结果", isPresented: noteBinding) {
+        .alert("提示", isPresented: noteBinding) {
             Button("好", role: .cancel) {}
         } message: {
             Text(store.lastResultNote ?? "")
@@ -98,6 +106,13 @@ struct PassListView: View {
         let active = filteredPasses.filter { !$0.isCompleted }
         let completed = filteredPasses.filter(\.isCompleted)
         return List {
+            if let next = nextUpcoming {
+                Section {
+                    NextEventBanner(pass: next) {
+                        detailItem = PassDetailItem(id: next.id)
+                    }
+                }
+            }
             if !active.isEmpty {
                 Section("进行中") {
                     ForEach(active) { pass in
@@ -119,6 +134,45 @@ struct PassListView: View {
     private func row(_ pass: Pass) -> some View {
         PassRowView(pass: pass) {
             detailItem = PassDetailItem(id: pass.id)
+        }
+    }
+
+    /// 浮屏 shows the imminent event above the tab bar; 喵卡 has no tab bar, so
+    /// the next event within 24 h gets a countdown strip on top of the list.
+    private var nextUpcoming: Pass? {
+        let now = Date()
+        let horizon = now.addingTimeInterval(24 * 3600)
+        return store.activePasses
+            .filter { pass in
+                guard let event = pass.presentation.countdownEnd else { return false }
+                return event > now && event <= horizon
+            }
+            .min {
+                ($0.presentation.countdownEnd ?? .distantFuture)
+                    < ($1.presentation.countdownEnd ?? .distantFuture)
+            }
+    }
+
+    private func importFromSystem() async {
+        var events: [ImportedEvent] = []
+        var errors: [String] = []
+        do {
+            events += try await PassEventKit.fetchUpcomingEvents()
+        } catch {
+            errors.append(error.localizedDescription)
+        }
+        do {
+            events += try await PassEventKit.fetchUpcomingReminders()
+        } catch {
+            errors.append(error.localizedDescription)
+        }
+        let added = store.importSchedule(events)
+        if added > 0 {
+            store.lastResultNote = "导入了 \(added) 条日程（未来 14 天），已有的自动跳过。"
+        } else if errors.isEmpty {
+            store.lastResultNote = "未来 14 天没有新日程。"
+        } else {
+            store.lastError = errors.joined(separator: "\n")
         }
     }
 
@@ -146,6 +200,12 @@ struct PassListView: View {
                 } label: {
                     Label("回顾日历", systemImage: "calendar")
                 }
+                Button {
+                    Task { await importFromSystem() }
+                } label: {
+                    Label("从日历/提醒事项导入", systemImage: "square.and.arrow.down")
+                }
+                .disabled(store.isRecognizing)
                 if LiveActivityController.runningCount > 0 {
                     Button(role: .destructive) {
                         LiveActivityController.endAll()
@@ -206,6 +266,54 @@ struct EmptyPassesView: View {
                 .multilineTextAlignment(.center)
         }
         .padding()
+    }
+}
+
+/// 列表顶部的临近事件横幅：24 小时内要发生的事，带活的倒计时。
+struct NextEventBanner: View {
+    let pass: Pass
+    var onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 10) {
+                Image(systemName: pass.type.symbolName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(pass.type.tint)
+                    .frame(width: 30, height: 30)
+                    .background(pass.type.tint.opacity(0.14), in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(pass.presentation.title)
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                        .foregroundStyle(.primary)
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        Text(countdown(now: context.date))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(pass.type.tint)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func countdown(now: Date) -> String {
+        guard let event = pass.presentation.countdownEnd else { return pass.presentation.secondary }
+        let verb = pass.presentation.countdownLabel ?? "开始"
+        let interval = event.timeIntervalSince(now)
+        if interval <= 0 { return "正在进行" }
+        let minutes = Int(interval / 60)
+        if minutes < 1 { return "马上开始" }
+        if minutes < 60 { return "\(verb)还有 \(minutes) 分钟" }
+        let hours = minutes / 60
+        if hours < 24 { return "\(verb)还有 \(hours) 小时 \(minutes % 60) 分" }
+        return "\(verb)：\(PassFormatter.dateTime(event))"
     }
 }
 
