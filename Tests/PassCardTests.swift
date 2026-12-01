@@ -493,6 +493,49 @@ final class PassCardTests: XCTestCase {
                     imageSHA256: result.imageSha256)
     }
 
+    // MARK: - Reminders and store compatibility
+
+    /// passes.json files written before the reminder feature exist have no
+    /// `reminderEnabled` key. If decoding those fails, PassStore treats the
+    /// file as corrupt and throws every saved pass away — an update must never
+    /// cost the user their card history.
+    func testPassDecodesFromStoreWrittenBeforeReminders() throws {
+        let json = """
+        {
+          "id": "0B4C2A1E-0000-0000-0000-000000000001",
+          "type": "train",
+          "fields": {"train_no": "G102"},
+          "createdAt": "2026-11-27T08:38:00Z",
+          "completedAt": null,
+          "imageSHA256": "abc",
+          "isPinned": false
+        }
+        """
+        let pass = try Pass.storeDecoder().decode(Pass.self, from: Data(json.utf8))
+        XCTAssertNil(pass.reminderEnabled)
+        XCTAssertFalse(pass.hasReminder)
+    }
+
+    func testReminderFireDateLeadsByThirtyMinutes() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let event = now.addingTimeInterval(2 * 3600)
+        XCTAssertEqual(PassReminders.fireDate(eventDate: event, now: now),
+                       event.addingTimeInterval(-30 * 60))
+    }
+
+    func testReminderFireDateFallsBackToJustBeforeNearEvents() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let event = now.addingTimeInterval(10 * 60)
+        XCTAssertEqual(PassReminders.fireDate(eventDate: event, now: now),
+                       event.addingTimeInterval(-5))
+    }
+
+    func testReminderFireDateRejectsPastEvents() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertNil(PassReminders.fireDate(eventDate: now.addingTimeInterval(-60), now: now))
+        XCTAssertNil(PassReminders.fireDate(eventDate: now.addingTimeInterval(2), now: now))
+    }
+
     /// High-entropy blocks, not flat colour: a flat PNG can compress below the
     /// re-encoded JPEG and make the byte assertion meaningless. Same format and
     /// quality in and out means fewer pixels has to mean fewer bytes.

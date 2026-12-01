@@ -8,6 +8,55 @@ struct PassRowView: View {
     private var presentation: PassPresentation { pass.presentation }
 
     var body: some View {
+        NavigationLink {
+            PassDetailView(passId: pass.id)
+        } label: {
+            rowContent
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 2)
+        .opacity(pass.isCompleted ? 0.6 : 1)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                remove()
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
+        }
+        .swipeActions(edge: .leading) {
+            if pass.isCompleted {
+                Button {
+                    reopen()
+                } label: {
+                    Label("恢复", systemImage: "arrow.uturn.backward")
+                }
+                .tint(.gray)
+            } else {
+                Button {
+                    complete()
+                } label: {
+                    Label(pass.type.completionVerb, systemImage: "checkmark.circle.fill")
+                }
+                .tint(.green)
+            }
+        }
+        .contextMenu {
+            if pass.isPinned {
+                Button(role: .destructive) { unpin() } label: {
+                    Label("从锁屏移除", systemImage: "lock.open")
+                }
+            } else if !pass.isCompleted {
+                Button { pin() } label: {
+                    Label("固定到锁屏", systemImage: "lock")
+                }
+            }
+            Button(role: .destructive) { remove() } label: {
+                Label("删除", systemImage: "trash")
+            }
+        }
+    }
+
+    private var rowContent: some View {
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 Circle()
@@ -54,46 +103,6 @@ struct PassRowView: View {
             }
 
             Spacer(minLength: 0)
-        }
-        .padding(.vertical, 2)
-        .opacity(pass.isCompleted ? 0.6 : 1)
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) {
-                remove()
-            } label: {
-                Label("删除", systemImage: "trash")
-            }
-        }
-        .swipeActions(edge: .leading) {
-            if pass.isCompleted {
-                Button {
-                    reopen()
-                } label: {
-                    Label("恢复", systemImage: "arrow.uturn.backward")
-                }
-                .tint(.gray)
-            } else {
-                Button {
-                    complete()
-                } label: {
-                    Label(pass.type.completionVerb, systemImage: "checkmark.circle.fill")
-                }
-                .tint(.green)
-            }
-        }
-        .contextMenu {
-            if pass.isPinned {
-                Button(role: .destructive) { unpin() } label: {
-                    Label("从锁屏移除", systemImage: "lock.open")
-                }
-            } else if !pass.isCompleted {
-                Button { pin() } label: {
-                    Label("固定到锁屏", systemImage: "lock")
-                }
-            }
-            Button(role: .destructive) { remove() } label: {
-                Label("删除", systemImage: "trash")
-            }
         }
     }
 

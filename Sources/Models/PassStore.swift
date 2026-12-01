@@ -80,6 +80,10 @@ final class PassStore: ObservableObject {
 
     // MARK: - Mutations
 
+    func pass(id: UUID) -> Pass? {
+        passes.first { $0.id == id }
+    }
+
     func insert(_ pass: Pass) {
         passes.insert(pass, at: 0)
         save()
@@ -88,6 +92,7 @@ final class PassStore: ObservableObject {
     func markCompleted(_ pass: Pass) {
         guard let index = passes.firstIndex(where: { $0.id == pass.id }) else { return }
         passes[index].markCompleted()
+        PassReminders.cancel(id: pass.id)
         save()
     }
 
@@ -103,8 +108,15 @@ final class PassStore: ObservableObject {
         save()
     }
 
+    func setReminder(_ enabled: Bool, for pass: Pass) {
+        guard let index = passes.firstIndex(where: { $0.id == pass.id }) else { return }
+        passes[index].reminderEnabled = enabled
+        save()
+    }
+
     func delete(ids: [UUID]) {
         let removing = Set(ids)
+        PassReminders.cancel(ids: ids)
         passes.removeAll { removing.contains($0.id) }
         save()
     }

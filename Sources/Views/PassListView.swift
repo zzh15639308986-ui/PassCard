@@ -6,6 +6,9 @@ struct PassListView: View {
     @EnvironmentObject private var store: PassStore
     @State private var pickerItem: PhotosPickerItem?
     @State private var showSettings = false
+    @State private var showAddOptions = false
+    @State private var showCamera = false
+    @State private var showPhotoPicker = false
 
     var body: some View {
         NavigationStack {
@@ -33,6 +36,23 @@ struct PassListView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
+        .confirmationDialog("添加凭证", isPresented: $showAddOptions, titleVisibility: .visible) {
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button("拍照识别") { showCamera = true }
+            }
+            Button("从相册选择") { showPhotoPicker = true }
+            Button("取消", role: .cancel) {}
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraCaptureView(
+                onCapture: { data in
+                    showCamera = false
+                    Task { await store.recognize(imageData: data) }
+                },
+                onCancel: { showCamera = false })
+                .ignoresSafeArea()
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItem, matching: .images)
         .onChange(of: pickerItem) { _, newValue in
             guard let item = newValue else { return }
             pickerItem = nil
@@ -70,7 +90,9 @@ struct PassListView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            PhotosPicker(selection: $pickerItem, matching: .images) {
+            Button {
+                showAddOptions = true
+            } label: {
                 Label("添加凭证", systemImage: "plus")
             }
             .disabled(store.isRecognizing)

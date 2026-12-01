@@ -8,6 +8,9 @@ struct Pass: Identifiable, Codable, Equatable, Hashable {
     var completedAt: Date?
     var imageSHA256: String
     var isPinned: Bool
+    /// Optional so stores written before reminders existed still decode —
+    /// synthesized Codable uses decodeIfPresent for optionals.
+    var reminderEnabled: Bool?
 
     init(id: UUID = UUID(),
          type: PassType,
@@ -15,7 +18,8 @@ struct Pass: Identifiable, Codable, Equatable, Hashable {
          createdAt: Date = Date(),
          completedAt: Date? = nil,
          imageSHA256: String = "",
-         isPinned: Bool = false) {
+         isPinned: Bool = false,
+         reminderEnabled: Bool? = nil) {
         self.id = id
         self.type = type
         self.fields = fields
@@ -23,9 +27,11 @@ struct Pass: Identifiable, Codable, Equatable, Hashable {
         self.completedAt = completedAt
         self.imageSHA256 = imageSHA256
         self.isPinned = isPinned
+        self.reminderEnabled = reminderEnabled
     }
 
     var isCompleted: Bool { completedAt != nil }
+    var hasReminder: Bool { reminderEnabled ?? false }
 
     mutating func markCompleted(at date: Date = Date()) {
         completedAt = date
