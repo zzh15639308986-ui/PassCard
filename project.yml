@@ -40,6 +40,7 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSPhotoLibraryUsageDescription: 需要访问相册以选择要识别的截图。
+        NSPhotoLibraryAddUsageDescription: 用于把导出的凭证卡片图片保存到相册。
         NSCameraUsageDescription: 需要使用相机拍摄凭证。
         NSCalendarsWriteOnlyAccessUsageDescription: 用于把车票、机票、电影票等凭证的时间写入系统日历。
         NSCalendarsFullAccessUsageDescription: 用于把系统日历里的日程导入喵卡，以及把凭证时间写入日历。

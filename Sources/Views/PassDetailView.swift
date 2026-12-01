@@ -12,6 +12,7 @@ struct PassDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var includeCodeInShare = true
     @State private var automationNote: String?
+    @State private var shareNote: String?
     @State private var editingField: FieldEdit?
     @State private var editValue = ""
 
@@ -110,6 +111,17 @@ struct PassDetailView: View {
                                                     image: Image(uiImage: card))) {
                         Label("导出卡片图片", systemImage: "square.and.arrow.up")
                     }
+                    Button {
+                        UIImageWriteToSavedPhotosAlbum(card, nil, nil, nil)
+                        shareNote = "已保存到相册。"
+                    } label: {
+                        Label("保存到相册", systemImage: "square.and.arrow.down")
+                    }
+                }
+                if let shareNote {
+                    Text(shareNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             Section {
@@ -398,8 +410,8 @@ enum QRCodeRenderer {
     }
 }
 
-/// The exportable card, matching 浮屏's "share as image, optionally hide the
-/// code" behaviour.
+/// The exportable card. 浮屏's reads as a torn paper receipt — zigzag edges,
+/// dashed rules, a stub number at the foot — so ours does too.
 struct PassShareCardView: View {
     let pass: Pass
     let includeCode: Bool
@@ -407,57 +419,110 @@ struct PassShareCardView: View {
     private var presentation: PassPresentation { pass.presentation }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: pass.type.symbolName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                Text(pass.type.label)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                Spacer()
-                Text("喵卡")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.8))
-            }
-            .padding(12)
-            .background(pass.type.tint.gradient, in: RoundedRectangle(cornerRadius: 12))
-
-            Text(presentation.title)
-                .font(.headline)
-                .lineLimit(1)
-
-            if includeCode {
-                Text(presentation.primary)
-                    .font(.system(size: 34, weight: .bold, design: .monospaced))
+        VStack(spacing: 0) {
+            VStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 44, height: 44)
+                    Image(systemName: pass.type.symbolName)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(Color.black)
+                }
+                Text(presentation.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                if let qrText = qrText, let qr = QRCodeRenderer.image(from: qrText, size: 180) {
-                    HStack {
-                        Spacer()
-                        Image(uiImage: qr)
-                            .interpolation(.none)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 160, height: 160)
-                        Spacer()
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+            .background(Color.black)
+
+            VStack(alignment: .leading, spacing: 10) {
+                labelRow("\(pass.type.label)凭证", "MIAOKA")
+                DashedLine()
+
+                if includeCode {
+                    Text("凭证码")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(presentation.primary)
+                        .font(.system(size: 34, weight: .bold, design: .monospaced))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    if let qrText, let qr = QRCodeRenderer.image(from: qrText, size: 180) {
+                        HStack {
+                            Spacer()
+                            Image(uiImage: qr)
+                                .interpolation(.none)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 150, height: 150)
+                            Spacer()
+                        }
+                    }
+                } else {
+                    Text("凭证码")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("凭证码已隐藏")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                if !presentation.secondary.isEmpty {
+                    DashedLine()
+                    labelRow("信息", presentation.secondary)
+                }
+
+                DashedLine()
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("NO. \(pass.id.uuidString.prefix(8))")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                        Text(stampDate)
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    HStack(spacing: 4) {
+                        Image(systemName: "leaf.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.green)
+                        Text("喵卡")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
                     }
                 }
-            } else {
-                Text("凭证码已隐藏")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
-
-            if !presentation.secondary.isEmpty {
-                Text(presentation.secondary)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(16)
-        .frame(width: 340, alignment: .leading)
         .background(Color(.systemBackground))
+        .clipShape(ReceiptEdge())
+        .frame(width: 340)
+    }
+
+    private func labelRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(value)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+
+    private var stampDate: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter.string(from: pass.createdAt)
     }
 
     private var qrText: String? {
@@ -467,6 +532,40 @@ struct PassShareCardView: View {
             return code
         }
         return pass.fields.text("code")
+    }
+}
+
+/// Torn-paper edges: zigzag top and bottom, straight sides.
+struct ReceiptEdge: Shape {
+    func path(in rect: CGRect) -> Path {
+        let tooth: CGFloat = 12
+        let amplitude: CGFloat = 6
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY + amplitude))
+        var x = rect.minX
+        while x < rect.maxX - 0.1 {
+            path.addLine(to: CGPoint(x: min(x + tooth / 2, rect.maxX), y: rect.minY))
+            path.addLine(to: CGPoint(x: min(x + tooth, rect.maxX), y: rect.minY + amplitude))
+            x += tooth
+        }
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - amplitude))
+        x = rect.maxX
+        while x > rect.minX + 0.1 {
+            path.addLine(to: CGPoint(x: max(x - tooth / 2, rect.minX), y: rect.maxY))
+            path.addLine(to: CGPoint(x: max(x - tooth, rect.minX), y: rect.maxY - amplitude))
+            x -= tooth
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+struct DashedLine: View {
+    var body: some View {
+        Rectangle()
+            .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            .foregroundStyle(Color.secondary.opacity(0.4))
+            .frame(height: 1)
     }
 }
 

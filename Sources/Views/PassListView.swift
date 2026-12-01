@@ -105,6 +105,9 @@ struct PassListView: View {
     private var passList: some View {
         let active = filteredPasses.filter { !$0.isCompleted }
         let completed = filteredPasses.filter(\.isCompleted)
+        let today = active.filter { PassBuckets.bucket(for: $0) == .today }
+        let anytime = active.filter { PassBuckets.bucket(for: $0) == .anytime }
+        let later = active.filter { PassBuckets.bucket(for: $0) == .later }
         return List {
             if let next = nextUpcoming {
                 Section {
@@ -113,22 +116,33 @@ struct PassListView: View {
                     }
                 }
             }
-            if !active.isEmpty {
-                Section("进行中") {
-                    ForEach(active) { pass in
-                        row(pass)
-                    }
+            bucketSection("今天", today)
+            bucketSection("随时", anytime)
+            bucketSection("以后", later)
+            bucketSection("已完成", completed)
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    /// 浮屏's list buckets by when the event happens (今天/随时/以后) with a
+    /// count on the header, instead of a plain active/completed split.
+    @ViewBuilder
+    private func bucketSection(_ name: String, _ passes: [Pass]) -> some View {
+        if !passes.isEmpty {
+            Section {
+                ForEach(passes) { pass in
+                    row(pass)
                 }
-            }
-            if !completed.isEmpty {
-                Section("已完成") {
-                    ForEach(completed) { pass in
-                        row(pass)
-                    }
+            } header: {
+                HStack {
+                    Text(name)
+                    Spacer()
+                    Text("\(passes.count)")
+                        .foregroundStyle(.tertiary)
+                        .monospacedDigit()
                 }
             }
         }
-        .listStyle(.insetGrouped)
     }
 
     private func row(_ pass: Pass) -> some View {

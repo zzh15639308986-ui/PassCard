@@ -52,6 +52,21 @@ enum PassHistoryModel {
     }
 }
 
+/// 浮屏 groups the list by when the event happens, not by completion.
+enum PassTimeBucket: String, Equatable {
+    case today
+    case later
+    case anytime
+}
+
+enum PassBuckets {
+    static func bucket(for pass: Pass, now: Date = Date(), calendar: Calendar = .current) -> PassTimeBucket? {
+        guard !pass.isCompleted else { return nil }
+        guard let event = pass.presentation.countdownEnd else { return .anytime }
+        return calendar.isDate(event, inSameDayAs: now) ? .today : .later
+    }
+}
+
 struct PassEventDraft: Equatable {
     var title: String
     var start: Date

@@ -745,6 +745,51 @@ final class PassCardTests: XCTestCase {
         XCTAssertEqual(restored.type, .event)
     }
 
+    // MARK: - Time buckets, durations, route state
+
+    func testBucketsSplitActivePassesByEventDay() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let today = try makePass("train", """
+        {"train_no":"G1","depart_at":"\(PassImport.iso(now))"}
+        """)
+        let later = try makePass("train", #"{"train_no":"G2","depart_at":"2099-01-01T08:00:00"}"#)
+        let anytime = try makePass("voucher", #"{"code":"V1"}"#)
+        var completed = try makePass("movie", #"{"title":"X","start_at":"2099-01-01T08:00:00"}"#)
+        completed.markCompleted(at: now)
+
+        XCTAssertEqual(PassBuckets.bucket(for: today, now: now), .today)
+        XCTAssertEqual(PassBuckets.bucket(for: later, now: now), .later)
+        XCTAssertEqual(PassBuckets.bucket(for: anytime, now: now), .anytime)
+        XCTAssertNil(PassBuckets.bucket(for: completed, now: now))
+    }
+
+    func testDurationTextFormatsHoursAndMinutes() {
+        XCTAssertEqual(PassDuration.text(minutes: 268), "4小时28分")
+        XCTAssertEqual(PassDuration.text(minutes: 45), "45分")
+        XCTAssertEqual(PassDuration.text(minutes: 120), "2小时")
+        XCTAssertNil(PassDuration.text(minutes: 0))
+    }
+
+    func testContentStateCarriesRouteForTrain() throws {
+        let pass = try makePass("train", """
+        {"train_no":"G102","depart_at":"2099-11-28T14:30:00","arrive_at":"2099-11-28T19:28:00",
+         "from_station":"上海虹桥","to_station":"北京南"}
+        """)
+        let state = PassActivityAttributes.ContentState(pass)
+
+        XCTAssertTrue(state.isRoute)
+        XCTAssertEqual(state.origin, "上海虹桥")
+        XCTAssertEqual(state.destination, "北京南")
+        XCTAssertEqual(state.originTime, "14:30")
+        XCTAssertEqual(state.destinationTime, "19:28")
+        XCTAssertEqual(state.durationText, "4小时58分")
+    }
+
+    func testContentStateHasNoRouteForPickup() throws {
+        let pass = try makePass("pickup_food", #"{"code":"A1","store":"X"}"#)
+        XCTAssertFalse(PassActivityAttributes.ContentState(pass).isRoute)
+    }
+
     /// High-entropy blocks, not flat colour: a flat PNG can compress below the
     /// re-encoded JPEG and make the byte assertion meaningless. Same format and
     /// quality in and out means fewer pixels has to mean fewer bytes.

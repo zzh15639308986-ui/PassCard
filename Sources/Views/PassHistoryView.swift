@@ -30,28 +30,19 @@ struct PassHistoryView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, 4)
             }
-            if !scheduled.isEmpty {
-                Section("已安排 · 即将发生") {
-                    ForEach(scheduled) { pass in
-                        NavigationLink {
-                            PassDetailView(passId: pass.id)
-                        } label: {
-                            ScheduledPassRow(pass: pass)
-                        }
-                    }
-                }
-            }
             Section(dayHeader) {
-                if stubs.isEmpty {
-                    Text("这一天没有已完成的凭证。")
+                if timelineItems.isEmpty {
+                    Text("这一天没有凭证。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(stubs) { pass in
+                    ForEach(Array(timelineItems.enumerated()), id: \.element.id) { index, item in
                         NavigationLink {
-                            PassDetailView(passId: pass.id)
+                            PassDetailView(passId: item.pass.id)
                         } label: {
-                            TicketStubView(pass: pass)
+                            TimelineRow(item: item,
+                                        isFirst: index == 0,
+                                        isLast: index == timelineItems.count - 1)
                         }
                         .buttonStyle(.plain)
                     }
@@ -192,6 +183,22 @@ struct PassHistoryView: View {
             }
     }
 
+    /// 浮屏's 朝夕 reads as one time-ordered rail per day: upcoming events and
+    /// used stubs share the same timeline.
+    private var timelineItems: [TimelineItem] {
+        let upcoming = scheduled.map {
+            TimelineItem(pass: $0,
+                         time: $0.presentation.countdownEnd ?? .distantFuture,
+                         label: $0.presentation.countdownLabel)
+        }
+        let used = stubs.map {
+            TimelineItem(pass: $0,
+                         time: $0.completedAt ?? .distantPast,
+                         label: $0.type.completionVerb)
+        }
+        return (upcoming + used).sorted { $0.time < $1.time }
+    }
+
     private var dayHeader: String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
@@ -200,119 +207,87 @@ struct PassHistoryView: View {
     }
 }
 
-/// 票根：左侧色块 + 打孔虚线 + 右侧信息，样子对着实体票根画。
-struct TicketStubView: View {
+struct TimelineItem: Identifiable {
     let pass: Pass
-
-    var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 4) {
-                Image(systemName: pass.type.symbolName)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(pass.type.tint)
-                if let completedAt = pass.completedAt {
-                    Text(stubTime(completedAt))
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 62)
-            .frame(maxHeight: .infinity)
-            .background(pass.type.tint.opacity(0.12))
-
-            perforation
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(pass.presentation.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Text(pass.presentation.primary)
-                    .font(.title3.weight(.bold).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text(pass.type.completionVerb)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .background(Color(.secondarySystemGroupedBackground))
-        .overlay(alignment: .topLeading) {
-            notch.offset(x: 62, y: -6)
-        }
-        .overlay(alignment: .bottomLeading) {
-            notch.offset(x: 62, y: 6)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(pass.type.tint.opacity(0.25), lineWidth: 1)
-        )
-    }
-
-    /// The notch circles sit centered on the card edge and are clipped by the
-    /// rounded rect, leaving two half-moon bites like a torn ticket.
-    private var notch: some View {
-        Circle()
-            .fill(Color(.systemGroupedBackground))
-            .frame(width: 12, height: 12)
-    }
-
-    private var perforation: some View {
-        Rectangle()
-            .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-            .foregroundStyle(Color.secondary.opacity(0.4))
-            .frame(width: 1)
-            .padding(.vertical, 8)
-            .frame(width: 12)
-    }
-
-    private func stubTime(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "HH:mm"
-        return formatter.string(from: date)
-    }
+    let time: Date
+    /// 发车 / 开场 / 已取餐 … shown under the clock time on the rail.
+    let label: String?
+    var id: UUID { pass.id }
 }
 
-/// 「安排」在日历上的样子：还没用掉的凭证排在它发生的那一天。
-struct ScheduledPassRow: View {
-    let pass: Pass
+/// 时间轨 + 圆点 + 内容，对着浮屏朝夕的当日视图画。
+struct TimelineRow: View {
+    let item: TimelineItem
+    let isFirst: Bool
+    let isLast: Bool
 
     var body: some View {
-        HStack(spacing: 11) {
-            ZStack {
-                Circle()
-                    .fill(pass.type.tint.opacity(0.15))
-                    .frame(width: 38, height: 38)
-                Image(systemName: pass.type.symbolName)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(pass.type.tint)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(pass.presentation.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Text(pass.presentation.primary)
-                    .font(.headline.monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                if let event = pass.presentation.countdownEnd {
-                    Text("\(pass.presentation.countdownLabel ?? "时间")：\(PassFormatter.dateTime(event))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(PassFormatter.clock(item.time))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                if let label = item.label {
+                    Text(label)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
                 }
             }
-            Spacer(minLength: 0)
-            if pass.hasReminder {
-                Image(systemName: "bell.badge.fill")
-                    .font(.caption)
-                    .foregroundStyle(pass.type.tint)
-                    .accessibilityLabel("已开启提醒")
+            .frame(width: 46)
+
+            rail
+
+            HStack(spacing: 9) {
+                ZStack {
+                    Circle()
+                        .fill(item.pass.type.tint.opacity(0.15))
+                        .frame(width: 32, height: 32)
+                    Image(systemName: item.pass.type.symbolName)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(item.pass.type.tint)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text(item.pass.presentation.title)
+                            .font(.footnote.weight(.semibold))
+                            .lineLimit(1)
+                        if item.pass.hasReminder {
+                            Image(systemName: "bell.badge.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(item.pass.type.tint)
+                                .accessibilityLabel("已开启提醒")
+                        }
+                    }
+                    Text(item.pass.presentation.primary)
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    if !item.pass.presentation.secondary.isEmpty {
+                        Text(item.pass.presentation.secondary)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
             }
+            .padding(.vertical, 4)
         }
         .padding(.vertical, 2)
+    }
+
+    private var rail: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Color.secondary.opacity(0.3))
+                .frame(width: 1, height: isFirst ? 6 : nil)
+            Circle()
+                .fill(item.pass.type.tint)
+                .frame(width: 7, height: 7)
+            Rectangle()
+                .fill(Color.secondary.opacity(0.3))
+                .frame(width: 1, height: isLast ? 6 : nil)
+        }
+        .frame(width: 12)
     }
 }

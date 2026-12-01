@@ -56,6 +56,8 @@ enum PassFormatter {
 
     static func dateTime(_ date: Date) -> String { dateTimeFormatter.string(from: date) }
 
+    static func clock(_ date: Date) -> String { timeFormatter.string(from: date) }
+
     /// Same day collapses to just the clock time, which is all that fits on the
     /// Lock Screen row.
     static func shortDate(_ date: Date, now: Date = Date()) -> String {
@@ -71,6 +73,23 @@ enum PassFormatter {
         }
         let symbol = (currency == nil || currency?.isEmpty == true) ? "¥" : currency!
         return "\(symbol)\(text)"
+    }
+}
+
+/// 「4小时28分」 — the compact duration 浮屏 prints on rail cards. Lives in
+/// Shared because the widget builds route layouts from it too.
+enum PassDuration {
+    static func text(from start: Date, to end: Date) -> String? {
+        text(minutes: Int(end.timeIntervalSince(start) / 60))
+    }
+
+    static func text(minutes: Double) -> String? {
+        let whole = Int(minutes)
+        guard whole > 0 else { return nil }
+        let hours = whole / 60
+        let mins = whole % 60
+        if hours == 0 { return "\(mins)分" }
+        return mins == 0 ? "\(hours)小时" : "\(hours)小时\(mins)分"
     }
 }
 
@@ -267,6 +286,34 @@ extension Pass {
 extension PassActivityAttributes.ContentState {
     init(_ pass: Pass, now: Date = Date()) {
         let presentation = pass.presentation
+        let f = pass.fields
+        var origin: String?
+        var destination: String?
+        var originTime: String?
+        var destinationTime: String?
+        var durationText: String?
+        switch pass.type {
+        case .train:
+            origin = f.text("from_station")
+            destination = f.text("to_station")
+            originTime = f.date("depart_at").map { PassFormatter.clock($0) }
+            destinationTime = f.date("arrive_at").map { PassFormatter.clock($0) }
+            if let depart = f.date("depart_at"), let arrive = f.date("arrive_at") {
+                durationText = PassDuration.text(from: depart, to: arrive)
+            } else if let minutes = f.number("duration_min") {
+                durationText = PassDuration.text(minutes: minutes)
+            }
+        case .flight:
+            origin = f.text("from_airport")
+            destination = f.text("to_airport")
+            originTime = f.date("depart_at").map { PassFormatter.clock($0) }
+            destinationTime = f.date("arrive_at").map { PassFormatter.clock($0) }
+            if let depart = f.date("depart_at"), let arrive = f.date("arrive_at") {
+                durationText = PassDuration.text(from: depart, to: arrive)
+            }
+        default:
+            break
+        }
         self.init(
             title: presentation.title,
             primary: presentation.primary,
@@ -274,6 +321,11 @@ extension PassActivityAttributes.ContentState {
             symbolName: pass.type.symbolName,
             countdownVerb: presentation.countdownLabel,
             countdownStart: presentation.countdownEnd == nil ? nil : now,
-            countdownEnd: presentation.countdownEnd)
+            countdownEnd: presentation.countdownEnd,
+            origin: origin,
+            destination: destination,
+            originTime: originTime,
+            destinationTime: destinationTime,
+            durationText: durationText)
     }
 }

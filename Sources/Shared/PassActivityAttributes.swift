@@ -12,6 +12,15 @@ struct PassActivityAttributes: ActivityAttributes {
         var countdownVerb: String?
         var countdownStart: Date?
         var countdownEnd: Date?
+        /// Route layout (rail/air): station or airport names plus clock times,
+        /// so the Lock Screen card can read like 浮屏's instead of a flat row.
+        var origin: String?
+        var destination: String?
+        var originTime: String?
+        var destinationTime: String?
+        var durationText: String?
+
+        var isRoute: Bool { originTime != nil || destinationTime != nil }
     }
 
     var passID: UUID

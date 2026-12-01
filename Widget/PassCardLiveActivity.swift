@@ -23,10 +23,20 @@ struct PassCardLiveActivity: Widget {
                     countdownView(context.state, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.primary)
-                        .font(.title3.weight(.bold).monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
+                    if context.state.isRoute {
+                        VStack(spacing: 2) {
+                            routeLine(context.state)
+                            Text(context.state.primary)
+                                .font(.title3.weight(.bold).monospacedDigit())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
+                        }
+                    } else {
+                        Text(context.state.primary)
+                            .font(.title3.weight(.bold).monospacedDigit())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if !context.state.secondary.isEmpty {
@@ -71,16 +81,26 @@ struct PassCardLiveActivity: Widget {
                 .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(state.title)
+                Text(state.isRoute ? "\(state.primary) · \(context.attributes.kindLabel)" : state.title)
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)
 
-                Text(state.primary)
-                    .font(.title2.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
+                if state.isRoute {
+                    routeLine(state)
+                        .padding(.top, 1)
+                    if let duration = state.durationText {
+                        Text("全程 \(duration)")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                } else {
+                    Text(state.primary)
+                        .font(.title2.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                }
 
                 if !state.secondary.isEmpty {
                     Text(state.secondary)
@@ -98,6 +118,33 @@ struct PassCardLiveActivity: Widget {
         .padding(.vertical, 14)
         .activityBackgroundTint(type.tint)
         .activitySystemActionForegroundColor(.white)
+    }
+
+    /// 上海虹桥 14:30 → 19:28 北京南 — 浮屏's rail/air card reads as a route,
+    /// not as a title line.
+    private func routeLine(_ state: PassActivityAttributes.ContentState) -> some View {
+        HStack(spacing: 5) {
+            if let origin = state.origin {
+                Text(origin)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+            }
+            Text(state.originTime ?? "--:--")
+                .font(.footnote.weight(.bold).monospacedDigit())
+            Image(systemName: "arrow.right")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.white.opacity(0.7))
+            Text(state.destinationTime ?? "--:--")
+                .font(.footnote.weight(.bold).monospacedDigit())
+            if let destination = state.destination {
+                Text(destination)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+            }
+        }
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
     }
 
     @ViewBuilder
