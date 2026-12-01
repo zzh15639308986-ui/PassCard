@@ -639,6 +639,62 @@ final class PassCardTests: XCTestCase {
         XCTAssertNil(PassEventExport.draft(for: untimed, now: Self.storedDate))
     }
 
+    // MARK: - Search and scheduling
+
+    func testSearchMatchesPresentationFieldsAndTypeLabel() throws {
+        let train = try makePass("train", #"{"train_no":"G102","from_station":"上海虹桥","to_station":"北京南"}"#)
+        let coffee = try makePass("pickup_food", #"{"code":"A2048","store":"喜茶"}"#)
+
+        XCTAssertTrue(PassSearch.matches(train, needle: "g102"))
+        XCTAssertTrue(PassSearch.matches(train, needle: "北京南"))
+        XCTAssertTrue(PassSearch.matches(train, needle: "火车票"))
+        XCTAssertTrue(PassSearch.matches(coffee, needle: "喜茶"))
+        XCTAssertFalse(PassSearch.matches(coffee, needle: "g102"))
+    }
+
+    func testSearchFilterTrimsAndHandlesEmptyQuery() throws {
+        let train = try makePass("train", #"{"train_no":"G102"}"#)
+        let coffee = try makePass("pickup_food", #"{"store":"喜茶"}"#)
+
+        XCTAssertEqual(PassSearch.filter([train, coffee], query: "").count, 2)
+        XCTAssertEqual(PassSearch.filter([train, coffee], query: "   ").count, 2)
+        XCTAssertEqual(PassSearch.filter([train, coffee], query: " G102 ").map(\.type), [.train])
+        XCTAssertEqual(PassSearch.filter([train, coffee], query: "不存在").count, 0)
+    }
+
+    func testScheduledByDayPinsActiveFuturePassesToEventDay() throws {
+        let calendar = utcGregorian(firstWeekday: 1)
+        let future = try makePass("train", #"{"train_no":"G102","depart_at":"2099-11-28T14:30:00"}"#)
+        let past = try makePass("movie", #"{"title":"X","start_at":"2001-01-01T10:00:00"}"#)
+        let undated = try makePass("voucher", #"{"code":"V1"}"#)
+        var completed = try makePass("flight", #"{"flight_no":"MU1","depart_at":"2099-01-01T10:00:00"}"#)
+        completed.markCompleted(at: Self.storedDate)
+
+        let grouped = PassHistoryModel.scheduledByDay([future, past, undated, completed],
+                                                      now: Self.storedDate,
+                                                      calendar: calendar)
+
+        XCTAssertEqual(grouped.count, 1)
+        // Derived from the same parser+calendar so the assertion holds in any
+        // machine timezone.
+        let expectedDay = calendar.startOfDay(
+            for: try XCTUnwrap(PassDateParser.parse("2099-11-28T14:30:00")))
+        let day = try XCTUnwrap(grouped.keys.first)
+        XCTAssertEqual(day, expectedDay)
+        XCTAssertEqual(calendar.component(.hour, from: day), 0)
+        XCTAssertEqual(grouped[day]?.map(\.type), [.train])
+    }
+
+    func testParsesSpaceSeparatedDateTime() {
+        // Hand-edited fields and some screenshots use a space instead of "T".
+        let parsed = PassDateParser.parse("2026-12-05 14:30")
+        XCTAssertNotNil(parsed)
+        let calendar = Calendar.current
+        XCTAssertEqual(calendar.component(.hour, from: parsed!), 14)
+        XCTAssertEqual(calendar.component(.minute, from: parsed!), 30)
+        XCTAssertNotNil(PassDateParser.parse("2026-12-05 14:30:00"))
+    }
+
     /// High-entropy blocks, not flat colour: a flat PNG can compress below the
     /// re-encoded JPEG and make the byte assertion meaningless. Same format and
     /// quality in and out means fewer pixels has to mean fewer bytes.

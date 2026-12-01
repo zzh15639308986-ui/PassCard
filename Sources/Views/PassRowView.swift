@@ -3,14 +3,15 @@ import SwiftUI
 @MainActor
 struct PassRowView: View {
     let pass: Pass
+    /// Rows present the detail as a glass sheet from the list, so navigation
+    /// is the list's job, not a NavigationLink's.
+    var onSelect: () -> Void
     @EnvironmentObject private var store: PassStore
 
     private var presentation: PassPresentation { pass.presentation }
 
     var body: some View {
-        NavigationLink {
-            PassDetailView(passId: pass.id)
-        } label: {
+        Button(action: onSelect) {
             rowContent
         }
         .buttonStyle(.plain)
@@ -38,6 +39,14 @@ struct PassRowView: View {
                     Label(pass.type.completionVerb, systemImage: "checkmark.circle.fill")
                 }
                 .tint(.green)
+                if pass.presentation.countdownEnd != nil {
+                    Button {
+                        schedule()
+                    } label: {
+                        Label("安排", systemImage: "calendar.badge.plus")
+                    }
+                    .tint(.indigo)
+                }
             }
         }
         .contextMenu {
@@ -129,6 +138,21 @@ struct PassRowView: View {
     private func complete() {
         LiveActivityController.end(for: pass.id)
         store.markCompleted(pass)
+    }
+
+    /// 浮屏的左滑「安排」：排进回顾日历的那一天，到点锁屏提醒。
+    private func schedule() {
+        Task { @MainActor in
+            guard await PassReminders.requestAuthorization() else {
+                store.lastError = "通知权限被拒绝，去系统设置 → 通知 → 喵卡里打开后重试。"
+                return
+            }
+            guard PassReminders.schedule(for: pass) else {
+                store.lastError = "这张凭证没有将来的时间点，无法安排。"
+                return
+            }
+            store.setReminder(true, for: pass)
+        }
     }
 
     private func reopen() {

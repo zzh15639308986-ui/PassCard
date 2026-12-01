@@ -10,12 +10,16 @@ struct PassListView: View {
     @State private var showCamera = false
     @State private var showPhotoPicker = false
     @State private var showHistory = false
+    @State private var searchText = ""
+    @State private var detailItem: PassDetailItem?
 
     var body: some View {
         NavigationStack {
             Group {
                 if store.passes.isEmpty {
                     EmptyPassesView()
+                } else if filteredPasses.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
                 } else {
                     passList
                 }
@@ -23,6 +27,23 @@ struct PassListView: View {
             .navigationTitle("凭证")
             .navigationDestination(isPresented: $showHistory) {
                 PassHistoryView()
+            }
+            .searchable(text: $searchText, prompt: "搜索品牌、车次、地点、编号")
+            .sheet(item: $detailItem) { item in
+                NavigationStack {
+                    PassDetailView(passId: item.id)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("关闭") { detailItem = nil }
+                            }
+                        }
+                }
+                // 浮屏's glass lift: the detail rises from the bottom and the
+                // list behind it stays tappable.
+                .presentationDetents([.medium, .large])
+                .presentationCornerRadius(28)
+                .presentationDragIndicator(.visible)
+                .presentationBackgroundInteraction(.enabled(upThrough: .large))
             }
             .toolbar { toolbar }
             .overlay {
@@ -69,24 +90,36 @@ struct PassListView: View {
         }
     }
 
+    private var filteredPasses: [Pass] {
+        PassSearch.filter(store.passes, query: searchText)
+    }
+
     private var passList: some View {
-        List {
-            if !store.activePasses.isEmpty {
+        let active = filteredPasses.filter { !$0.isCompleted }
+        let completed = filteredPasses.filter(\.isCompleted)
+        return List {
+            if !active.isEmpty {
                 Section("进行中") {
-                    ForEach(store.activePasses) { pass in
-                        PassRowView(pass: pass)
+                    ForEach(active) { pass in
+                        row(pass)
                     }
                 }
             }
-            if !store.completedPasses.isEmpty {
+            if !completed.isEmpty {
                 Section("已完成") {
-                    ForEach(store.completedPasses) { pass in
-                        PassRowView(pass: pass)
+                    ForEach(completed) { pass in
+                        row(pass)
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
+    }
+
+    private func row(_ pass: Pass) -> some View {
+        PassRowView(pass: pass) {
+            detailItem = PassDetailItem(id: pass.id)
+        }
     }
 
     /// One plus button is the whole primary surface; everything else lives in
@@ -157,6 +190,11 @@ struct PassListView: View {
         Binding(get: { store.lastResultNote != nil },
                 set: { if !$0 { store.lastResultNote = nil } })
     }
+}
+
+/// Identifiable wrapper so `sheet(item:)` keeps the id through dismissal.
+struct PassDetailItem: Identifiable {
+    let id: UUID
 }
 
 struct EmptyPassesView: View {

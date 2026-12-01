@@ -12,6 +12,15 @@ struct PassDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var includeCodeInShare = true
     @State private var automationNote: String?
+    @State private var editingField: FieldEdit?
+    @State private var editValue = ""
+
+    /// Field-row edit target; identifiable by key for `alert(presenting:)`.
+    private struct FieldEdit: Identifiable {
+        let key: String
+        let label: String
+        var id: String { key }
+    }
 
     var body: some View {
         Group {
@@ -63,15 +72,35 @@ struct PassDetailView: View {
             }
             Section("全部字段") {
                 ForEach(fieldRows(for: pass), id: \.key) { row in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(row.label)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(row.value)
-                            .multilineTextAlignment(.trailing)
-                            .textSelection(.enabled)
+                    Button {
+                        editingField = FieldEdit(key: row.key, label: row.label)
+                        editValue = row.value
+                    } label: {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(row.label)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(row.value)
+                                .multilineTextAlignment(.trailing)
+                                .foregroundStyle(.primary)
+                            Image(systemName: "pencil")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
                     }
                 }
+                // 浮屏 lets an unrecognised movie seat be filled in by hand.
+                addFieldMenu(pass)
+            }
+            .alert("编辑字段", isPresented: editBinding, presenting: editingField) { item in
+                TextField(item.label, text: $editValue)
+                Button("保存") {
+                    let value = editValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                    store.setField(item.key, value: value, for: pass)
+                }
+                Button("取消", role: .cancel) {}
+            } message: { item in
+                Text("「\(item.label)」的新内容。日期写成 2026-12-05 14:30 就行。")
             }
             Section("分享") {
                 Toggle("包含凭证码", isOn: $includeCodeInShare)
@@ -286,6 +315,30 @@ struct PassDetailView: View {
             }
             return (key: key, label: PassFieldLabels.label(for: key), value: shown)
         }
+    }
+
+    private func addFieldMenu(_ pass: Pass) -> some View {
+        Menu {
+            ForEach(missingKeys(for: pass), id: \.self) { key in
+                Button(PassFieldLabels.label(for: key)) {
+                    editingField = FieldEdit(key: key, label: PassFieldLabels.label(for: key))
+                    editValue = ""
+                }
+            }
+        } label: {
+            Label("添加字段", systemImage: "plus.circle")
+        }
+    }
+
+    /// The most common gaps first — a movie seat or a missing gate should not
+    /// require scrolling a fifty-item menu.
+    private func missingKeys(for pass: Pass) -> [String] {
+        Array(PassFieldLabels.order.filter { pass.fields[$0] == nil }.prefix(20))
+    }
+
+    private var editBinding: Binding<Bool> {
+        Binding(get: { editingField != nil },
+                set: { if !$0 { editingField = nil } })
     }
 }
 

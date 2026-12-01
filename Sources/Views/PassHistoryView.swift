@@ -30,6 +30,17 @@ struct PassHistoryView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, 4)
             }
+            if !scheduled.isEmpty {
+                Section("已安排 · 即将发生") {
+                    ForEach(scheduled) { pass in
+                        NavigationLink {
+                            PassDetailView(passId: pass.id)
+                        } label: {
+                            ScheduledPassRow(pass: pass)
+                        }
+                    }
+                }
+            }
             Section(dayHeader) {
                 if stubs.isEmpty {
                     Text("这一天没有已完成的凭证。")
@@ -92,12 +103,15 @@ struct PassHistoryView: View {
 
     private var monthGrid: some View {
         let grouped = PassHistoryModel.completedByDay(store.completedPasses, calendar: calendar)
+        let upcoming = PassHistoryModel.scheduledByDay(store.passes, calendar: calendar)
         let cells = PassHistoryModel.monthGrid(month: displayedMonth, calendar: calendar)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7),
                          spacing: 4) {
             ForEach(Array(cells.enumerated()), id: \.offset) { _, cellDate in
                 if let day = cellDate {
-                    dayCell(day, passes: grouped[calendar.startOfDay(for: day)] ?? [])
+                    let dayStart = calendar.startOfDay(for: day)
+                    dayCell(day,
+                            passes: (grouped[dayStart] ?? []) + (upcoming[dayStart] ?? []))
                 } else {
                     Color.clear
                         .frame(height: 46)
@@ -167,6 +181,15 @@ struct PassHistoryView: View {
         let grouped = PassHistoryModel.completedByDay(store.completedPasses, calendar: calendar)
         return (grouped[calendar.startOfDay(for: selectedDay)] ?? [])
             .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+    }
+
+    private var scheduled: [Pass] {
+        let grouped = PassHistoryModel.scheduledByDay(store.passes, calendar: calendar)
+        return (grouped[calendar.startOfDay(for: selectedDay)] ?? [])
+            .sorted {
+                ($0.presentation.countdownEnd ?? .distantFuture)
+                    < ($1.presentation.countdownEnd ?? .distantFuture)
+            }
     }
 
     private var dayHeader: String {
@@ -251,5 +274,45 @@ struct TicketStubView: View {
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = "HH:mm"
         return formatter.string(from: date)
+    }
+}
+
+/// 「安排」在日历上的样子：还没用掉的凭证排在它发生的那一天。
+struct ScheduledPassRow: View {
+    let pass: Pass
+
+    var body: some View {
+        HStack(spacing: 11) {
+            ZStack {
+                Circle()
+                    .fill(pass.type.tint.opacity(0.15))
+                    .frame(width: 38, height: 38)
+                Image(systemName: pass.type.symbolName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(pass.type.tint)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(pass.presentation.title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Text(pass.presentation.primary)
+                    .font(.headline.monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                if let event = pass.presentation.countdownEnd {
+                    Text("\(pass.presentation.countdownLabel ?? "时间")：\(PassFormatter.dateTime(event))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            if pass.hasReminder {
+                Image(systemName: "bell.badge.fill")
+                    .font(.caption)
+                    .foregroundStyle(pass.type.tint)
+                    .accessibilityLabel("已开启提醒")
+            }
+        }
+        .padding(.vertical, 2)
     }
 }

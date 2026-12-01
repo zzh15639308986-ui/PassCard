@@ -114,6 +114,15 @@ final class PassStore: ObservableObject {
         save()
     }
 
+    /// Manual field correction — 浮屏 lets a missing seat be filled in by hand.
+    /// Values are stored as strings; a date-shaped string is picked up by the
+    /// existing parser, so editing depart_at also moves the countdown.
+    func setField(_ key: String, value: String, for pass: Pass) {
+        guard let index = passes.firstIndex(where: { $0.id == pass.id }) else { return }
+        passes[index].fields[key] = .string(value)
+        save()
+    }
+
     func delete(ids: [UUID]) {
         let removing = Set(ids)
         PassReminders.cancel(ids: ids)

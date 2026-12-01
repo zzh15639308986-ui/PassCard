@@ -92,6 +92,10 @@ enum PassDateParser {
     private static let naiveSeconds = localFormatter("yyyy-MM-dd'T'HH:mm:ss")
     private static let naiveMinutes = localFormatter("yyyy-MM-dd'T'HH:mm")
     private static let naiveDate = localFormatter("yyyy-MM-dd")
+    // Hand-edited fields arrive as "2026-12-05 14:30"; screenshots use the
+    // space form too.
+    private static let spaceSeconds = localFormatter("yyyy-MM-dd HH:mm:ss")
+    private static let spaceMinutes = localFormatter("yyyy-MM-dd HH:mm")
 
     static func parse(_ text: String) -> Date? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -100,6 +104,8 @@ enum PassDateParser {
             ?? withZoneFractional.date(from: trimmed)
             ?? naiveSeconds.date(from: trimmed)
             ?? naiveMinutes.date(from: trimmed)
+            ?? spaceSeconds.date(from: trimmed)
+            ?? spaceMinutes.date(from: trimmed)
             ?? naiveDate.date(from: trimmed)
     }
 }

@@ -38,6 +38,18 @@ enum PassHistoryModel {
         }
         return grouped
     }
+
+    /// Active passes pinned to the day their event happens — the calendar half
+    /// of 浮屏's 「安排」: upcoming passes show up on their day, used ones as stubs.
+    static func scheduledByDay(_ passes: [Pass], now: Date = Date(), calendar: Calendar = .current) -> [Date: [Pass]] {
+        var grouped: [Date: [Pass]] = [:]
+        for pass in passes where !pass.isCompleted {
+            guard let event = pass.presentation.countdownEnd, event > now else { continue }
+            let day = calendar.startOfDay(for: event)
+            grouped[day, default: []].append(pass)
+        }
+        return grouped
+    }
 }
 
 struct PassEventDraft: Equatable {
