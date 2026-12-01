@@ -712,7 +712,7 @@ final class PassCardTests: XCTestCase {
         XCTAssertEqual(pass.presentation.title, "洗牙复诊")
         XCTAssertEqual(pass.fields.text("location"), "朝阳医院")
         XCTAssertEqual(pass.fields.text("notes"), "来自工作")
-        XCTAssertNotNil(pass.fields.end_at"))
+        XCTAssertNotNil(pass.fields.text("end_at"))
         // The stored start_at must round-trip through the same parser the
         // presentation reads, or the countdown silently disappears.
         XCTAssertEqual(pass.fields.date("start_at"), PassDateParser.parse(PassImport.iso(start)))
