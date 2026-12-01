@@ -137,7 +137,10 @@ struct PassCardLiveActivity: Widget {
             Button(intent: ShowPassIntent(passID: passID)) {
                 pill("出示码", "qrcode")
             }
-            if let destination = context.state.destination,
+            // OpenURLIntent is iOS 18+; on a 17 device the card simply has no
+            // navigate pill.
+            if #available(iOSApplicationExtension 18.0, *),
+               let destination = context.state.destination,
                let url = PassMapsLink.navigationURL(destination: destination) {
                 Button(intent: OpenURLIntent(url)) {
                     pill("导航", "arrow.triangle.turn.up.right.diamond.fill")
