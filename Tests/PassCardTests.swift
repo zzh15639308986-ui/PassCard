@@ -819,3 +819,96 @@ final class PassCardTests: XCTestCase {
         return image.jpegData(compressionQuality: 0.9) ?? Data()
     }
 }
+
+// MARK: - Seat map, arrival wake, Lock Screen button plumbing
+
+final class PassSeatMapAndWakeTests: XCTestCase {
+    private static let storedDate = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func train(_ fields: PassFields) -> Pass {
+        Pass(type: .train, fields: fields, createdAt: Self.storedDate)
+    }
+
+    func testSeatLetterScansFromTheEnd() {
+        XCTAssertEqual(PassSeatMap.seatLetter(in: "12A"), "A")
+        XCTAssertEqual(PassSeatMap.seatLetter(in: "12F号"), "F")
+        XCTAssertEqual(PassSeatMap.seatLetter(in: "05车12d"), "D")
+        XCTAssertNil(PassSeatMap.seatLetter(in: "123"))
+        // Chinese rail never assigns E; a stray E is not a seat letter.
+        XCTAssertNil(PassSeatMap.seatLetter(in: "18E"))
+    }
+
+    func testRowLayoutFollowsSeatClass() {
+        XCTAssertEqual(PassSeatMap.rowLayout(seatClass: nil).compactMap { $0 }, ["A", "B", "C", "D", "F"])
+        XCTAssertEqual(PassSeatMap.rowLayout(seatClass: "二等座").compactMap { $0 }, ["A", "B", "C", "D", "F"])
+        XCTAssertEqual(PassSeatMap.rowLayout(seatClass: "一等座").compactMap { $0 }, ["A", "C", "D", "F"])
+        XCTAssertEqual(PassSeatMap.rowLayout(seatClass: "商务座").compactMap { $0 }, ["A", "C", "F"])
+        // Every layout keeps exactly one aisle slot.
+        XCTAssertEqual(PassSeatMap.rowLayout(seatClass: "一等座").filter { $0 == nil }.count, 1)
+    }
+
+    func testPositionClassifiesWindowAisleMiddle() {
+        let second = PassSeatMap.rowLayout(seatClass: "二等座")
+        XCTAssertEqual(PassSeatMap.position(of: "A", in: second), "靠窗")
+        XCTAssertEqual(PassSeatMap.position(of: "B", in: second), "中间")
+        XCTAssertEqual(PassSeatMap.position(of: "C", in: second), "靠过道")
+        XCTAssertEqual(PassSeatMap.position(of: "D", in: second), "靠过道")
+        XCTAssertEqual(PassSeatMap.position(of: "F", in: second), "靠窗")
+        let first = PassSeatMap.rowLayout(seatClass: "一等座")
+        XCTAssertEqual(PassSeatMap.position(of: "C", in: first), "靠过道")
+    }
+
+    func testSeatMapInfoIsTrainOnlyAndLetterDriven() throws {
+        let full = train(["seat": .string("12A号"), "seat_class": .string("二等座"), "carriage": .string("05")])
+        let info = try XCTUnwrap(PassSeatMap.info(for: full))
+        XCTAssertEqual(info.letter, "A")
+        XCTAssertEqual(info.carriage, "05")
+        XCTAssertEqual(info.position, "靠窗")
+
+        XCTAssertNil(PassSeatMap.info(for: train(["seat": .string("无座")])))
+        XCTAssertNil(PassSeatMap.info(for: train([:])))
+        let movie = Pass(type: .movie, fields: ["seat": .string("5排3座")], createdAt: Self.storedDate)
+        XCTAssertNil(PassSeatMap.info(for: movie))
+    }
+
+    func testArrivalWakeCoversRailAndAirOnly() throws {
+        let wake = try XCTUnwrap(PassReminders.arrival(
+            for: train(["arrive_at": .string("2099-11-28T19:28:00"), "to_station": .string("北京南")])))
+        XCTAssertEqual(wake.title, "到站叫醒")
+        XCTAssertTrue(wake.body.contains("北京南"))
+        XCTAssertEqual(wake.date, PassDateParser.parse("2099-11-28T19:28:00"))
+
+        let flight = Pass(type: .flight,
+                          fields: ["arrive_at": .string("2099-11-28T19:28:00"), "to_airport": .string("首都T2")],
+                          createdAt: Self.storedDate)
+        let landing = try XCTUnwrap(PassReminders.arrival(for: flight))
+        XCTAssertEqual(landing.title, "落地提醒")
+        XCTAssertTrue(landing.body.contains("首都T2"))
+
+        let voucher = Pass(type: .voucher,
+                           fields: ["expires_at": .string("2099-11-28T19:28:00")],
+                           createdAt: Self.storedDate)
+        XCTAssertNil(PassReminders.arrival(for: voucher))
+        XCTAssertNil(PassReminders.arrival(for: train([:])))
+    }
+
+    func testWakeFireDateLeadsArrivalByTenMinutes() {
+        let now = Date(timeIntervalSince1970: 1_900_000_000)
+        let far = now.addingTimeInterval(3600)
+        XCTAssertEqual(PassReminders.wakeFireDate(arrival: far, now: now), far.addingTimeInterval(-600))
+
+        // Arrival inside the lead time warns right away rather than never.
+        let near = now.addingTimeInterval(60)
+        XCTAssertEqual(PassReminders.wakeFireDate(arrival: near, now: now), now.addingTimeInterval(5))
+
+        XCTAssertNil(PassReminders.wakeFireDate(arrival: now.addingTimeInterval(-3600), now: now))
+        XCTAssertNil(PassReminders.wakeFireDate(arrival: now, now: now))
+    }
+
+    func testNavigationLinkEscapesDestination() throws {
+        let url = try XCTUnwrap(PassMapsLink.navigationURL(destination: "北京南站"))
+        XCTAssertEqual(url.host, "maps.apple.com")
+        XCTAssertTrue(url.absoluteString.contains("daddr=%"))
+        XCTAssertNil(PassMapsLink.navigationURL(destination: ""))
+    }
+}

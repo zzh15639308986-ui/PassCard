@@ -33,34 +33,88 @@ enum PassReminders {
 
     @MainActor
     static func schedule(for pass: Pass) -> Bool {
-        guard let eventDate = pass.presentation.countdownEnd,
-              let fire = fireDate(eventDate: eventDate) else {
-            return false
-        }
-        let presentation = pass.presentation
-        let content = UNMutableNotificationContent()
-        content.title = "喵卡 · \(presentation.title)"
-        content.body = presentation.countdownLabel.map { "\($0)：\(PassFormatter.dateTime(eventDate))" }
-            ?? PassFormatter.dateTime(eventDate)
-        content.sound = .default
+        var scheduled = false
+        if let eventDate = pass.presentation.countdownEnd,
+           let fire = fireDate(eventDate: eventDate) {
+            let presentation = pass.presentation
+            let content = UNMutableNotificationContent()
+            content.title = "喵卡 · \(presentation.title)"
+            content.body = presentation.countdownLabel.map { "\($0)：\(PassFormatter.dateTime(eventDate))" }
+                ?? PassFormatter.dateTime(eventDate)
+            content.sound = .default
 
-        let trigger = UNTimeIntervalNotificationTrigger(
-            timeInterval: max(fire.timeIntervalSinceNow, 5),
-            repeats: false)
-        let request = UNNotificationRequest(identifier: pass.id.uuidString,
-                                            content: content,
-                                            trigger: trigger)
-        UNUserNotificationCenter.current().add(request)
-        return true
+            let trigger = UNTimeIntervalNotificationTrigger(
+                timeInterval: max(fire.timeIntervalSinceNow, 5),
+                repeats: false)
+            let request = UNNotificationRequest(identifier: pass.id.uuidString,
+                                                content: content,
+                                                trigger: trigger)
+            UNUserNotificationCenter.current().add(request)
+            scheduled = true
+        }
+        if let wake = arrival(for: pass), let fire = wakeFireDate(arrival: wake.date) {
+            let content = UNMutableNotificationContent()
+            content.title = "喵卡 · \(wake.title)"
+            content.body = wake.body
+            content.sound = .default
+
+            let trigger = UNTimeIntervalNotificationTrigger(
+                timeInterval: max(fire.timeIntervalSinceNow, 5),
+                repeats: false)
+            let request = UNNotificationRequest(identifier: wakeID(pass.id),
+                                                content: content,
+                                                trigger: trigger)
+            UNUserNotificationCenter.current().add(request)
+            scheduled = true
+        }
+        return scheduled
     }
+
+    /// 浮屏's 到站叫醒: rail and air trips get a second notification ahead of
+    /// arrival, so a nap on the train does not end at the terminus.
+    static func arrival(for pass: Pass) -> (date: Date, title: String, body: String)? {
+        let f = pass.fields
+        switch pass.type {
+        case .train:
+            guard let arrive = f.date("arrive_at") else { return nil }
+            let station = f.text("to_station")
+            return (arrive,
+                    "到站叫醒",
+                    station.map { "\(PassFormatter.clock(arrive)) 到达\($0)，该收拾东西下车了。" }
+                        ?? "\(PassFormatter.clock(arrive)) 到站，该下车了。")
+        case .flight:
+            guard let arrive = f.date("arrive_at") else { return nil }
+            let airport = f.text("to_airport")
+            return (arrive,
+                    "落地提醒",
+                    airport.map { "\(PassFormatter.clock(arrive)) 抵达\($0)。" }
+                        ?? "\(PassFormatter.clock(arrive)) 抵达。")
+        default:
+            return nil
+        }
+    }
+
+    /// Fire 10 minutes ahead of arrival — enough time to pack up, and a
+    /// sleeping passenger still needs a real warning. Too-close arrivals fire
+    /// immediately; past arrivals never fire.
+    static func wakeFireDate(arrival: Date, now: Date = Date()) -> Date? {
+        guard arrival > now.addingTimeInterval(5) else { return nil }
+        let lead = arrival.addingTimeInterval(-wakeLeadSeconds)
+        return lead > now.addingTimeInterval(5) ? lead : now.addingTimeInterval(5)
+    }
+
+    static let wakeLeadSeconds: TimeInterval = 10 * 60
+
+    static func wakeID(_ id: UUID) -> String { id.uuidString + "-wake" }
 
     static func cancel(id: UUID) {
         UNUserNotificationCenter.current()
-            .removePendingNotificationRequests(withIdentifiers: [id.uuidString])
+            .removePendingNotificationRequests(withIdentifiers: [id.uuidString, wakeID(id)])
     }
 
     static func cancel(ids: [UUID]) {
         UNUserNotificationCenter.current()
-            .removePendingNotificationRequests(withIdentifiers: ids.map(\.uuidString))
+            .removePendingNotificationRequests(
+                withIdentifiers: ids.flatMap { [$0.uuidString, wakeID($0)] })
     }
 }

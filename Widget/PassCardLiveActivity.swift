@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -73,51 +74,87 @@ struct PassCardLiveActivity: Widget {
     private func lockScreenView(_ context: ActivityViewContext<PassActivityAttributes>) -> some View {
         let state = context.state
         let type = PassType(rawValue: context.attributes.typeRaw) ?? .unknown
-        return HStack(alignment: .center, spacing: 12) {
-            Image(systemName: state.symbolName)
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 42, height: 42)
-                .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: state.symbolName)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(state.isRoute ? "\(state.primary) · \(context.attributes.kindLabel)" : state.title)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.75))
-                    .lineLimit(1)
-
-                if state.isRoute {
-                    routeLine(state)
-                        .padding(.top, 1)
-                    if let duration = state.durationText {
-                        Text("全程 \(duration)")
-                            .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.75))
-                    }
-                } else {
-                    Text(state.primary)
-                        .font(.title2.weight(.bold).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.55)
-                }
-
-                if !state.secondary.isEmpty {
-                    Text(state.secondary)
-                        .font(.caption2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(state.isRoute ? "\(state.primary) · \(context.attributes.kindLabel)" : state.title)
+                        .font(.caption)
                         .foregroundStyle(.white.opacity(0.75))
                         .lineLimit(1)
+
+                    if state.isRoute {
+                        routeLine(state)
+                            .padding(.top, 1)
+                        if let duration = state.durationText {
+                            Text("全程 \(duration)")
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
+                    } else {
+                        Text(state.primary)
+                            .font(.title2.weight(.bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.55)
+                    }
+
+                    if !state.secondary.isEmpty {
+                        Text(state.secondary)
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.75))
+                            .lineLimit(1)
+                    }
                 }
+
+                Spacer(minLength: 8)
+
+                countdownView(state, alignment: .trailing)
             }
-
-            Spacer(minLength: 8)
-
-            countdownView(state, alignment: .trailing)
+            actionButtons(context)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .activityBackgroundTint(type.tint)
         .activitySystemActionForegroundColor(.white)
+    }
+
+    /// 浮屏 puts actions right on the Lock Screen card. With no App Group the
+    /// buttons ride on openAppWhenRun intents: the card disappears immediately
+    /// (ActivityKit state is system-wide) and the app records the completion
+    /// when it comes up.
+    private func actionButtons(_ context: ActivityViewContext<PassActivityAttributes>) -> some View {
+        let passID = context.attributes.passID.uuidString
+        return HStack(spacing: 8) {
+            Button(intent: CompletePassIntent(passID: passID)) {
+                pill("完成", "checkmark.circle.fill")
+            }
+            Button(intent: ShowPassIntent(passID: passID)) {
+                pill("出示码", "qrcode")
+            }
+            if let destination = context.state.destination,
+               let url = PassMapsLink.navigationURL(destination: destination) {
+                Button(intent: OpenURLIntent(url)) {
+                    pill("导航", "arrow.triangle.turn.up.right.diamond.fill")
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func pill(_ text: String, _ symbol: String) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(.white.opacity(0.22), in: Capsule())
     }
 
     /// 上海虹桥 14:30 → 19:28 北京南 — 浮屏's rail/air card reads as a route,

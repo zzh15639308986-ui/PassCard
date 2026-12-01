@@ -61,6 +61,12 @@ struct PassDetailView: View {
                     .padding(.vertical, 4)
                 }
             }
+            if let seatInfo = PassSeatMap.info(for: pass) {
+                Section("座位示意") {
+                    SeatMapView(info: seatInfo, tint: pass.type.tint)
+                        .padding(.vertical, 4)
+                }
+            }
             if !pass.isCompleted {
                 Section("提醒") {
                     reminderRow(pass)
@@ -184,6 +190,12 @@ struct PassDetailView: View {
                     .foregroundStyle(.secondary)
             } else {
                 Text("这张凭证没有将来的时间点，暂时无法提醒。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            // 浮屏's 到站叫醒 rides on the same toggle as the departure alert.
+            if let wake = PassReminders.arrival(for: pass) {
+                Text("\(wake.title)：\(PassFormatter.dateTime(wake.date))，提前 10 分钟再响一次")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -575,5 +587,80 @@ enum PassShareRenderer {
         let renderer = ImageRenderer(content: PassShareCardView(pass: pass, includeCode: includeCode))
         renderer.scale = 3
         return renderer.uiImage
+    }
+}
+
+/// Coach cross-section for 浮屏's seat map: window pane | seat squares |
+/// aisle | seat squares | window pane, with your own seat filled in.
+struct SeatMapView: View {
+    let info: PassSeatMap.Info
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(summary)
+                    .font(.footnote.weight(.semibold))
+                Spacer()
+                Text(info.position)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(tint)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(tint.opacity(0.14), in: Capsule())
+            }
+            HStack(spacing: 6) {
+                windowPane
+                ForEach(Array(info.row.enumerated()), id: \.offset) { _, slot in
+                    if let letter = slot {
+                        seatBox(letter)
+                    } else {
+                        Color.clear.frame(width: 16, height: 36)
+                    }
+                }
+                windowPane
+            }
+            HStack {
+                Text("窗")
+                Spacer()
+                Text("过道")
+                Spacer()
+                Text("窗")
+            }
+            .font(.caption2)
+            .foregroundStyle(.tertiary)
+        }
+    }
+
+    private var summary: String {
+        var parts: [String] = []
+        if let carriage = info.carriage, !carriage.isEmpty {
+            parts.append(carriage.allSatisfy(\.isNumber) ? "\(carriage)车" : carriage)
+        }
+        parts.append("\(info.seat)号")
+        return parts.joined(separator: " · ")
+    }
+
+    private func seatBox(_ letter: String) -> some View {
+        let isMine = letter == info.letter
+        return Text(letter)
+            .font(.footnote.weight(isMine ? .bold : .medium))
+            .foregroundStyle(isMine ? Color.white : tint)
+            .frame(maxWidth: .infinity)
+            .frame(height: 36)
+            .background(isMine ? tint : tint.opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                if isMine {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color.white.opacity(0.6), lineWidth: 1.5)
+                }
+            }
+    }
+
+    private var windowPane: some View {
+        RoundedRectangle(cornerRadius: 2)
+            .fill(Color.secondary.opacity(0.35))
+            .frame(width: 4, height: 36)
     }
 }

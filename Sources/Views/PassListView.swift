@@ -49,10 +49,14 @@ struct PassListView: View {
             .toolbar { toolbar }
             .onAppear {
                 if PendingAppAction.consumeAdd() { showAddOptions = true }
+                consumeActivityFlags()
             }
             .onChange(of: scenePhase) { _, phase in
                 // The Shortcuts intent may fire while the app is already open.
-                if phase == .active, PendingAppAction.consumeAdd() { showAddOptions = true }
+                if phase == .active {
+                    if PendingAppAction.consumeAdd() { showAddOptions = true }
+                    consumeActivityFlags()
+                }
             }
             .overlay {
                 if store.isRecognizing {
@@ -187,6 +191,19 @@ struct PassListView: View {
             store.lastResultNote = "未来 14 天没有新日程。"
         } else {
             store.lastError = errors.joined(separator: "\n")
+        }
+    }
+
+    /// Lock Screen buttons run their intents with openAppWhenRun (no App Group
+    /// on free signing), so the store mutations land here when the app comes up.
+    private func consumeActivityFlags() {
+        if let id = PassLiveActivityFlags.consumeComplete(),
+           let pass = store.pass(id: id), !pass.isCompleted {
+            store.markCompleted(pass)
+            store.lastResultNote = "已在锁屏上标记「\(pass.presentation.title)」为\(pass.type.completionVerb)。"
+        }
+        if let id = PassLiveActivityFlags.consumeOpen() {
+            detailItem = PassDetailItem(id: id)
         }
     }
 
