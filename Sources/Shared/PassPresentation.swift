@@ -80,7 +80,7 @@ enum PassFormatter {
 /// Shared because the widget builds route layouts from it too.
 enum PassDuration {
     static func text(from start: Date, to end: Date) -> String? {
-        text(minutes: Int(end.timeIntervalSince(start) / 60))
+        text(minutes: end.timeIntervalSince(start) / 60)
     }
 
     static func text(minutes: Double) -> String? {
