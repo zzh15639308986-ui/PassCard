@@ -65,17 +65,21 @@ enum NavigationLauncher {
         let url = (app.isInstalled ? app.navigationURL(name: destination, coordinate: coordinate) : nil)
             ?? PassMapsLink.navigationURL(destination: destination)
         guard let url else { return }
-        UIApplication.shared.open(url)
+        // The bare open(_:) resolves to an async overload on this SDK; use the
+        // explicit completion-handler form so it stays a fire-and-forget call.
+        UIApplication.shared.open(url, options: [:], completionHandler: nil)
     }
 
     private static func coordinate(for place: String) async -> CLLocationCoordinate2D? {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = place
-        do {
-            let response = try await MKLocalSearch(request: request).start()
-            return response.items.first?.placemark.coordinate
-        } catch {
-            return nil
+        let search = MKLocalSearch(request: request)
+        // The completion-handler form is unambiguous across SDKs; the response
+        // list is `mapItems` here (no `.items` member in this MapKit version).
+        return await withCheckedContinuation { continuation in
+            search.start { response, _ in
+                continuation.resume(returning: response?.mapItems.first?.placemark.coordinate)
+            }
         }
     }
 }
