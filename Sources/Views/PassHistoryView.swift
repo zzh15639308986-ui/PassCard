@@ -330,7 +330,7 @@ struct PassHistoryView: View {
 
     /// Types present in the displayed month with their counts, for the filter
     /// menu — a type with zero passes this month is not offered.
-    private var monthTypeCounts: [(type: PassType, count: Int)] {
+    private var monthTypeCounts: [TypeCount] {
         let startOfMonth = calendar.dateInterval(of: .month, for: displayedMonth)?.start ?? displayedMonth
         var counts: [PassType: Int] = [:]
         for pass in store.passes {
@@ -340,8 +340,14 @@ struct PassHistoryView: View {
             counts[pass.type, default: 0] += 1
         }
         return counts
-            .map { (type: $0.key, count: $0.value) }
+            .map { TypeCount(type: $0.key, count: $0.value) }
             .sorted { $0.count > $1.count || ($0.count == $1.count && $0.type.rawValue < $1.type.rawValue) }
+    }
+
+    private struct TypeCount: Identifiable {
+        let type: PassType
+        let count: Int
+        var id: PassType { type }
     }
 
     private var dayHeader: String {

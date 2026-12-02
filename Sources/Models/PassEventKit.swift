@@ -83,7 +83,7 @@ enum PassEventKit {
     }
 
     static func remindersAccessGranted() -> Bool {
-        EKEventStore.authorizationStatus(for: .reminders) == .fullAccess
+        EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
     }
 
     static func calendarTitles() -> [String] {

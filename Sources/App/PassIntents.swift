@@ -91,20 +91,30 @@ struct GetTodayPassIntent: AppIntent {
         @Parameter(title: "标题") var title: String
         @Parameter(title: "编号") var code: String
         @Parameter(title: "摘要") var summary: String
+
+        // The memberwise init would demand IntentParameter<String> arguments;
+        // assigning through the wrappers is the pattern the input intents use.
+        init(title: String, code: String, summary: String) {
+            self.title = title
+            self.code = code
+            self.summary = summary
+        }
     }
 
     func perform() async throws -> Result {
-        let pass = PassShortcutSummary.pick(in: PassStore.shared)
-        guard let pass else {
-            return Result(title: "", code: "", summary: "今天没有凭证。")
+        await MainActor.run {
+            guard let pass = PassShortcutSummary.pick(in: PassStore.shared) else {
+                return Result(title: "", code: "", summary: "今天没有凭证。")
+            }
+            let parts = PassShortcutSummary.lines(for: pass)
+            return Result(title: parts.title, code: parts.code, summary: parts.summary)
         }
-        let parts = PassShortcutSummary.lines(for: pass)
-        return Result(title: parts.title, code: parts.code, summary: parts.summary)
     }
 }
 
 enum PassShortcutSummary {
     /// Today's event first, otherwise the nearest upcoming pass.
+    @MainActor
     static func pick(in store: PassStore, now: Date = Date()) -> Pass? {
         let calendar = Calendar.current
         if let today = store.activePasses.first(where: { pass in
