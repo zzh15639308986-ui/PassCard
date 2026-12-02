@@ -19,39 +19,61 @@ struct PassHistoryView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                monthHeader
-                weekdayHeader
-                monthGrid
-                Text("本月共 \(monthCount) 张票根")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.top, 4)
-            }
-            Section(dayHeader) {
-                if timelineItems.isEmpty {
-                    Text("这一天没有凭证。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(timelineItems.enumerated()), id: \.element.id) { index, item in
-                        NavigationLink {
-                            PassDetailView(passId: item.pass.id)
-                        } label: {
-                            TimelineRow(item: item,
-                                        isFirst: index == 0,
-                                        isLast: index == timelineItems.count - 1)
-                        }
-                        .buttonStyle(.plain)
+        // Not a List: the month arrows and 35 day cells are all buttons, and
+        // List row recycling made the arrows stop responding after the first
+        // month switch on device. A plain ScrollView keeps hit-testing honest.
+        ScrollView {
+            VStack(spacing: 12) {
+                card {
+                    VStack(spacing: 6) {
+                        monthHeader
+                        weekdayHeader
+                        monthGrid
+                        Text("本月共 \(monthCount) 张票根")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.top, 4)
                     }
                 }
+                card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(dayHeader)
+                            .font(.title3.weight(.semibold))
+                        if timelineItems.isEmpty {
+                            Text("这一天没有凭证。")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(Array(timelineItems.enumerated()), id: \.element.id) { index, item in
+                                NavigationLink {
+                                    PassDetailView(passId: item.pass.id)
+                                } label: {
+                                    TimelineRow(item: item,
+                                                isFirst: index == 0,
+                                                isLast: index == timelineItems.count - 1)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .listStyle(.insetGrouped)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle("朝夕")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background(Color(.secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     // MARK: - Calendar
@@ -62,7 +84,10 @@ struct PassHistoryView: View {
                 shiftMonth(-1)
             } label: {
                 Image(systemName: "chevron.left")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             Spacer()
             Text(PassHistoryModel.monthLabel(displayedMonth, calendar: calendar))
                 .font(.subheadline.weight(.semibold))
@@ -72,7 +97,10 @@ struct PassHistoryView: View {
                 shiftMonth(1)
             } label: {
                 Image(systemName: "chevron.right")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             // Completed passes are always in the past; there is nothing to see
             // in a future month.
             .disabled(isCurrentMonth)
