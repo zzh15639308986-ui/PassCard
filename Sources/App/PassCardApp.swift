@@ -6,7 +6,7 @@ struct PassCardApp: App {
 
     var body: some Scene {
         WindowGroup {
-            PassListView()
+            RootTabView()
                 .environmentObject(store)
         }
     }

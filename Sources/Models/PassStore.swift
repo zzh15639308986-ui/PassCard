@@ -31,15 +31,15 @@ final class PassStore: ObservableObject {
 
     // MARK: - Recognition
 
-    func recognize(imageData: Data) async {
-        guard !isRecognizing else { return }
+    func recognize(imageData: Data) async -> Pass? {
+        guard !isRecognizing else { return nil }
 
         let client: RecognitionClient
         do {
             client = try RecognitionClient.current()
         } catch {
             lastError = error.localizedDescription
-            return
+            return nil
         }
 
         isRecognizing = true
@@ -73,8 +73,46 @@ final class PassStore: ObservableObject {
             } else {
                 lastResultNote = "识别不完整：\(result.errors.joined(separator: "；"))"
             }
+            return pass
         } catch {
             lastError = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// SMS bodies arrive from a Shortcuts automation as text; rendering them
+    /// into an image reuses the whole screenshot pipeline unchanged.
+    func recognizeText(_ text: String) async -> Pass? {
+        let data = TextSnapshot.imageData(for: text)
+        guard !data.isEmpty else {
+            lastError = "短信内容生成图片失败，重试一次。"
+            return nil
+        }
+        return await recognize(imageData: data)
+    }
+
+    /// 浮屏's 「提醒事项和日历自动导进来」: next-14-days events and due
+    /// reminders become local-only passes, duplicates skipped.
+    func importFromSystem() async {
+        var events: [ImportedEvent] = []
+        var errors: [String] = []
+        do {
+            events += try await PassEventKit.fetchUpcomingEvents()
+        } catch {
+            errors.append(error.localizedDescription)
+        }
+        do {
+            events += try await PassEventKit.fetchUpcomingReminders()
+        } catch {
+            errors.append(error.localizedDescription)
+        }
+        let added = importSchedule(events)
+        if added > 0 {
+            lastResultNote = "导入了 \(added) 条日程（未来 14 天），已有的自动跳过。"
+        } else if errors.isEmpty {
+            lastResultNote = "未来 14 天没有新日程。"
+        } else {
+            lastError = errors.joined(separator: "\n")
         }
     }
 

@@ -5,13 +5,11 @@ import SwiftUI
 struct PassListView: View {
     @EnvironmentObject private var store: PassStore
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.openURL) private var openURL
     @State private var pickerItem: PhotosPickerItem?
     @State private var showSettings = false
     @State private var showAddOptions = false
     @State private var showCamera = false
     @State private var showPhotoPicker = false
-    @State private var showHistory = false
     @State private var searchText = ""
     @State private var detailItem: PassDetailItem?
 
@@ -27,9 +25,6 @@ struct PassListView: View {
                 }
             }
             .navigationTitle("凭证")
-            .navigationDestination(isPresented: $showHistory) {
-                PassHistoryView()
-            }
             .searchable(text: $searchText, prompt: "搜索品牌、车次、地点、编号")
             .sheet(item: $detailItem) { item in
                 NavigationStack {
@@ -48,16 +43,10 @@ struct PassListView: View {
                 .presentationBackgroundInteraction(.enabled(upThrough: .large))
             }
             .toolbar { toolbar }
-            .onAppear {
-                if PendingAppAction.consumeAdd() { showAddOptions = true }
-                consumeActivityFlags()
-            }
+            .onAppear { consumePendingWork() }
             .onChange(of: scenePhase) { _, phase in
                 // The Shortcuts intent may fire while the app is already open.
-                if phase == .active {
-                    if PendingAppAction.consumeAdd() { showAddOptions = true }
-                    consumeActivityFlags()
-                }
+                if phase == .active { consumePendingWork() }
             }
             .overlay {
                 if store.isRecognizing {
@@ -85,7 +74,7 @@ struct PassListView: View {
             CameraCaptureView(
                 onCapture: { data in
                     showCamera = false
-                    Task { await store.recognize(imageData: data) }
+                    Task { await recognize(data) }
                 },
                 onCancel: { showCamera = false })
                 .ignoresSafeArea()
@@ -172,26 +161,19 @@ struct PassListView: View {
             }
     }
 
-    private func importFromSystem() async {
-        var events: [ImportedEvent] = []
-        var errors: [String] = []
-        do {
-            events += try await PassEventKit.fetchUpcomingEvents()
-        } catch {
-            errors.append(error.localizedDescription)
-        }
-        do {
-            events += try await PassEventKit.fetchUpcomingReminders()
-        } catch {
-            errors.append(error.localizedDescription)
-        }
-        let added = store.importSchedule(events)
-        if added > 0 {
-            store.lastResultNote = "导入了 \(added) 条日程（未来 14 天），已有的自动跳过。"
-        } else if errors.isEmpty {
-            store.lastResultNote = "未来 14 天没有新日程。"
-        } else {
-            store.lastError = errors.joined(separator: "\n")
+    /// Everything queued by Shortcuts intents and Lock Screen buttons lands
+    /// here when the app is (or comes) active.
+    private func consumePendingWork() {
+        if PendingAppAction.consumeAdd() { showAddOptions = true }
+        consumeActivityFlags()
+        // SMS automation: the intent already carries the message text; the
+        // whole point is a hands-free pin, so it always goes to the lock screen.
+        if let text = PendingAppAction.consumeText() {
+            Task {
+                if let pass = await store.recognizeText(text) {
+                    pinToLockScreen(pass)
+                }
+            }
         }
     }
 
@@ -205,7 +187,22 @@ struct PassListView: View {
         }
     }
 
-    /// One plus button is the whole primary surface; everything else lives in
+    private func pinToLockScreen(_ pass: Pass) {
+        do {
+            try LiveActivityController.start(for: pass)
+            store.setPinned(true, for: pass)
+        } catch {
+            store.lastError = error.localizedDescription
+        }
+    }
+
+    /// Shared by camera and photo picker; honors the Back-Tap intent's
+    /// "识别后固定到锁屏" parameter.
+    private func recognize(_ data: Data) async {
+        let wantPin = PendingAppAction.consumeAutoPin()
+        guard let pass = await store.recognize(imageData: data) else { return }
+        if wantPin { pinToLockScreen(pass) }
+    }    /// One plus button is the whole primary surface; everything else lives in
     /// the overflow menu.
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
@@ -223,25 +220,6 @@ struct PassListView: View {
                     showSettings = true
                 } label: {
                     Label("设置", systemImage: "gearshape")
-                }
-                Button {
-                    showHistory = true
-                } label: {
-                    Label("回顾日历", systemImage: "calendar")
-                }
-                Button {
-                    Task { await importFromSystem() }
-                } label: {
-                    Label("从日历/提醒事项导入", systemImage: "square.and.arrow.down")
-                }
-                .disabled(store.isRecognizing)
-                // Automations live in the system Shortcuts app, not in 喵卡;
-                // this deep link drops the user straight into the automation
-                // editor where 喵卡's intents (添加凭证) are selectable.
-                Button {
-                    openURL(URL(string: "shortcuts://create-automation")!)
-                } label: {
-                    Label("自动化（打开快捷指令）", systemImage: "wand.and.stars")
                 }
                 if LiveActivityController.runningCount > 0 {
                     Button(role: .destructive) {
@@ -272,7 +250,7 @@ struct PassListView: View {
                 store.lastError = "读不出这张图片的内容，换一张试试。"
                 return
             }
-            await store.recognize(imageData: data)
+            await recognize(data)
         } catch {
             store.lastError = "读取照片失败：\(error.localizedDescription)"
         }

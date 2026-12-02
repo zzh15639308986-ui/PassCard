@@ -50,7 +50,7 @@ struct PassHistoryView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("回顾")
+        .navigationTitle("朝夕")
         .navigationBarTitleDisplayMode(.inline)
     }
 

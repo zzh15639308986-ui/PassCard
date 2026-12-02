@@ -941,3 +941,34 @@ final class PassCoverStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 }
+
+// MARK: - Shortcuts plumbing (SMS text rendering + Back-Tap auto-pin flag)
+
+final class PassIntentsTests: XCTestCase {
+    func testTextSnapshotRendersAValidJPEG() {
+        let data = TextSnapshot.imageData(for: "【菜鸟驿站】取件码 3-2-1024")
+        XCTAssertGreaterThan(data.count, 2)
+        // JPEG magic bytes: the backend /recognize only ever sees images.
+        XCTAssertEqual(data[0], 0xFF)
+        XCTAssertEqual(data[1], 0xD8)
+    }
+
+    @MainActor
+    func testAutoPinFlagRoundTripsOnce() {
+        PendingAppAction.requestAdd(autoPin: true)
+        XCTAssertTrue(PendingAppAction.consumeAdd())
+        XCTAssertTrue(PendingAppAction.consumeAutoPin())
+        XCTAssertFalse(PendingAppAction.consumeAutoPin())
+
+        PendingAppAction.requestAdd()
+        XCTAssertTrue(PendingAppAction.consumeAdd())
+        XCTAssertFalse(PendingAppAction.consumeAutoPin())
+    }
+
+    @MainActor
+    func testTextRecognitionQueueRoundTripsOnce() {
+        PendingAppAction.requestTextRecognition("取件码 8-8-1234")
+        XCTAssertEqual(PendingAppAction.consumeText(), "取件码 8-8-1234")
+        XCTAssertNil(PendingAppAction.consumeText())
+    }
+}
