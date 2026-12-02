@@ -51,11 +51,17 @@ struct PassCardLiveActivity: Widget {
                 Image(systemName: context.state.symbolName)
                     .font(.system(size: 14, weight: .semibold))
             } compactTrailing: {
-                // The capsule is persistent; a countdown here stretches it far
-                // enough to crowd out the clock and battery in the status bar.
-                // Keep it minimal — the full countdown is one long-press away
-                // in the expanded view.
-                EmptyView()
+                if let start = context.state.countdownStart, let end = context.state.countdownEnd {
+                    Text(timerInterval: start...end, countsDown: true, showsHours: true)
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                } else {
+                    Text(context.state.primary)
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             } minimal: {
                 Image(systemName: context.state.symbolName)
                     .font(.system(size: 14, weight: .semibold))
@@ -65,32 +71,34 @@ struct PassCardLiveActivity: Widget {
 
     /// 浮屏 tints each card by pass type instead of one flat colour; the tint
     /// rides in the attributes because Color itself is not Codable.
-    /// Height budget is tight: a tall card pushes notifications — and with
-    /// them the clock — off the Lock Screen, so only one action row is kept
-    /// and the trip-duration line was dropped.
     private func lockScreenView(_ context: ActivityViewContext<PassActivityAttributes>) -> some View {
         let state = context.state
         let type = PassType(rawValue: context.attributes.typeRaw) ?? .unknown
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
                 Image(systemName: state.symbolName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 10))
+                    .frame(width: 42, height: 42)
+                    .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(state.isRoute ? "\(state.primary) · \(context.attributes.kindLabel)" : state.title)
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.white.opacity(0.75))
                         .lineLimit(1)
 
                     if state.isRoute {
                         routeLine(state)
                             .padding(.top, 1)
+                        if let duration = state.durationText {
+                            Text("全程 \(duration)")
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
                     } else {
                         Text(state.primary)
-                            .font(.title3.weight(.bold).monospacedDigit())
+                            .font(.title2.weight(.bold).monospacedDigit())
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.55)
@@ -104,22 +112,22 @@ struct PassCardLiveActivity: Widget {
                     }
                 }
 
-                Spacer(minLength: 6)
+                Spacer(minLength: 8)
 
                 countdownView(state, alignment: .trailing)
             }
             actionButtons(context)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .activityBackgroundTint(type.tint)
         .activitySystemActionForegroundColor(.white)
     }
 
     /// 浮屏 puts actions right on the Lock Screen card. With no App Group the
-    /// button rides on an openAppWhenRun intent: the card disappears
-    /// immediately (ActivityKit state is system-wide) and the app records the
-    /// completion when it comes up.
+    /// buttons ride on openAppWhenRun intents: the card disappears immediately
+    /// (ActivityKit state is system-wide) and the app records the completion
+    /// when it comes up.
     private func actionButtons(_ context: ActivityViewContext<PassActivityAttributes>) -> some View {
         let passID = context.attributes.passID.uuidString
         return HStack(spacing: 8) {
@@ -144,8 +152,8 @@ struct PassCardLiveActivity: Widget {
         Label(text, systemImage: symbol)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
             .background(.white.opacity(0.22), in: Capsule())
     }
 
