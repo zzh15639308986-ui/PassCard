@@ -11,6 +11,10 @@ from passes import PASS_TYPES, SPEC, TYPE_LABELS, normalise_fields, validate
 
 UNKNOWN = "unknown"
 
+# Bump whenever stored results must be invalidated (e.g. a fix that changes
+# what a correct result looks like). Old cache files simply stop matching.
+CACHE_VERSION = "passcard-cache-v2"
+
 
 def resolve_type(raw):
     """Models rarely emit a bare identifier. Map whatever came back onto a type."""
@@ -52,7 +56,7 @@ class RecognitionPipeline:
     def _cache_path(self, digest):
         if not self.cache_dir:
             return None
-        return os.path.join(self.cache_dir, digest + ".json")
+        return os.path.join(self.cache_dir, CACHE_VERSION + "-" + digest + ".json")
 
     def _cache_get(self, digest):
         path = self._cache_path(digest)
