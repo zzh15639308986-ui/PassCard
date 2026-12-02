@@ -9,7 +9,6 @@ struct PassHistoryView: View {
     @EnvironmentObject private var tabs: TabModel
     @State private var displayedMonth: Date
     @State private var selectedDay: Date
-    @State private var searchText = ""
     @State private var typeFilter: PassType?
     @State private var calendarCollapsed = false
 
@@ -71,7 +70,6 @@ struct PassHistoryView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("朝夕")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, prompt: "搜索这一天的凭证")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 filterMenu
@@ -133,13 +131,12 @@ struct PassHistoryView: View {
 
     @ViewBuilder
     private var emptyDayContent: some View {
-        if typeFilter != nil || !searchText.isEmpty {
+        if typeFilter != nil {
             Text("没有符合条件的凭证。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Button("清除筛选") {
                 typeFilter = nil
-                searchText = ""
             }
             .font(.footnote)
         } else {
@@ -320,10 +317,6 @@ struct PassHistoryView: View {
         var items = timelineItems
         if let typeFilter {
             items = items.filter { $0.pass.type == typeFilter }
-        }
-        if !searchText.isEmpty {
-            let keep = Set(PassSearch.filter(items.map(\.pass), query: searchText).map(\.id))
-            items = items.filter { keep.contains($0.id) }
         }
         return items
     }

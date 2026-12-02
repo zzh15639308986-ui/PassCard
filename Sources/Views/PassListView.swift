@@ -7,6 +7,7 @@ struct PassListView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var pickerItem: PhotosPickerItem?
     @State private var showSettings = false
+    @State private var showArchive = false
     @State private var showAddOptions = false
     @State private var showCamera = false
     @State private var showPhotoPicker = false
@@ -16,17 +17,43 @@ struct PassListView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if store.passes.isEmpty {
-                    EmptyPassesView { showAddOptions = true }
-                } else if filteredPasses.isEmpty {
-                    ContentUnavailableView.search(text: searchText)
-                } else {
-                    passList
+            VStack(spacing: 0) {
+                if !store.passes.isEmpty { searchField }
+                Group {
+                    if store.passes.isEmpty {
+                        EmptyPassesView {
+                            addMenu {
+                                Label("新增凭证", systemImage: "plus")
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 22)
+                                    .padding(.vertical, 10)
+                            }
+                        }
+                    } else if filteredPasses.isEmpty {
+                        ContentUnavailableView("没有符合条件的凭证",
+                                               systemImage: "magnifyingglass",
+                                               description: Text("换个词试试，或清空搜索。"))
+                    } else {
+                        passList
+                    }
                 }
             }
             .navigationTitle("凭证")
-            .searchable(text: $searchText, prompt: "搜索品牌、车次、地点、编号")
+            .overlay(alignment: .bottomTrailing) {
+                // 浮屏的形态：有凭证之后右下角出现蓝色圆形加号。
+                if !store.passes.isEmpty && !store.isRecognizing {
+                    addMenu {
+                        Image(systemName: "plus")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 56, height: 56)
+                            .background(Color.accentColor, in: Circle())
+                            .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                    }
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 12)
+                }
+            }
             .sheet(item: $detailItem) { item in
                 NavigationStack {
                     PassDetailView(passId: item.id)
@@ -66,6 +93,9 @@ struct PassListView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
+        }
+        .sheet(isPresented: $showArchive) {
+            ArchiveView()
         }
         .confirmationDialog("添加凭证", isPresented: $showAddOptions, titleVisibility: .visible) {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -110,12 +140,11 @@ struct PassListView: View {
     }
 
     private var filteredPasses: [Pass] {
-        PassSearch.filter(store.passes, query: searchText)
+        PassSearch.filter(store.activePasses, query: searchText)
     }
 
     private var passList: some View {
-        let active = filteredPasses.filter { !$0.isCompleted }
-        let completed = filteredPasses.filter(\.isCompleted)
+        let active = filteredPasses
         let today = active.filter { PassBuckets.bucket(for: $0) == .today }
         let anytime = active.filter { PassBuckets.bucket(for: $0) == .anytime }
         let later = active.filter { PassBuckets.bucket(for: $0) == .later }
@@ -130,9 +159,57 @@ struct PassListView: View {
             bucketSection("今天", today)
             bucketSection("随时", anytime)
             bucketSection("以后", later)
-            bucketSection("已完成", completed)
         }
         .listStyle(.insetGrouped)
+    }
+
+    /// 搜索框放在页面顶部：SwiftUI 的 .searchable 会把搜索条渲染到底部，
+    /// 正好压在浮动胶囊 tab 栏上，所以这里是手写的字段。
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            TextField("搜索品牌、车次、地点、编号", text: $searchText)
+                .font(.subheadline)
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+    }
+
+    /// 加号做成 Menu 而不是 confirmationDialog：菜单会贴着按钮弹出，
+    /// 不会出现选项飘在屏幕另一头、离按钮很远的问题。
+    private func addMenu<L: View>(@ViewBuilder label: () -> L) -> some View {
+        Menu {
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button {
+                    showCamera = true
+                } label: {
+                    Label("拍照识别", systemImage: "camera")
+                }
+            }
+            Button {
+                showPhotoPicker = true
+            } label: {
+                Label("从相册选择", systemImage: "photo")
+            }
+        } label: {
+            label()
+        }
     }
 
     /// 浮屏's list buckets by when the event happens (今天/随时/以后) with a
@@ -213,44 +290,25 @@ struct PassListView: View {
         let wantPin = PendingAppAction.consumeAutoPin()
         guard let pass = await store.recognize(imageData: data) else { return }
         if wantPin { store.pinToLockScreen(pass) }
-    }    /// One plus button is the whole primary surface; everything else lives in
-    /// the overflow menu.
+    }
+
+    /// 浮屏的排布：左上角归档，右上角人头像进设置；添加走右下角加号。
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                showArchive = true
+            } label: {
+                Label("归档", systemImage: "archivebox")
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Button {
-                showAddOptions = true
+                showSettings = true
             } label: {
-                Label("添加凭证", systemImage: "plus")
-            }
-            .disabled(store.isRecognizing)
-        }
-        ToolbarItem(placement: .topBarLeading) {
-            Menu {
-                Button {
-                    showSettings = true
-                } label: {
-                    Label("设置", systemImage: "gearshape")
-                }
-                if LiveActivityController.runningCount > 0 {
-                    Button(role: .destructive) {
-                        LiveActivityController.endAll()
-                        for pass in store.activePasses {
-                            store.setPinned(false, for: pass)
-                        }
-                    } label: {
-                        Label("取消全部锁屏卡片", systemImage: "lock.open")
-                    }
-                }
-                if !store.completedPasses.isEmpty {
-                    Button(role: .destructive) {
-                        store.deleteAllCompleted()
-                    } label: {
-                        Label("清空已完成", systemImage: "trash")
-                    }
-                }
-            } label: {
-                Label("更多", systemImage: "ellipsis.circle")
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.system(size: 26))
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -283,8 +341,94 @@ struct PassDetailItem: Identifiable {
     let id: UUID
 }
 
-struct EmptyPassesView: View {
-    var onAdd: () -> Void
+/// 归档：已完成的凭证收在这里，不再混在主列表的「已完成」分组里。
+struct ArchiveView: View {
+    @EnvironmentObject private var store: PassStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if store.completedPasses.isEmpty {
+                    ContentUnavailableView("归档是空的",
+                                           systemImage: "archivebox",
+                                           description: Text("完成的凭证会收进这里。"))
+                } else {
+                    List {
+                        if LiveActivityController.runningCount > 0 {
+                            Section {
+                                Button(role: .destructive) {
+                                    LiveActivityController.endAll()
+                                    for pass in store.activePasses {
+                                        store.setPinned(false, for: pass)
+                                    }
+                                } label: {
+                                    Label("取消全部锁屏卡片", systemImage: "lock.open")
+                                }
+                            }
+                        }
+                        Section {
+                            ForEach(store.completedPasses) { pass in
+                                row(pass)
+                            }
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                }
+            }
+            .navigationTitle("归档")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("关闭") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    if !store.completedPasses.isEmpty {
+                        Button(role: .destructive) {
+                            store.deleteAllCompleted()
+                        } label: {
+                            Text("清空")
+                        }
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationCornerRadius(28)
+        .presentationDragIndicator(.visible)
+    }
+
+    private func row(_ pass: Pass) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: pass.type.symbolName)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(pass.type.tint)
+                .frame(width: 30, height: 30)
+                .background(pass.type.tint.opacity(0.14), in: Circle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(pass.presentation.title)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                Text(pass.completedAt.map(PassFormatter.dateTime) ?? "")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            Button("恢复") {
+                store.reopen(pass)
+            }
+            .font(.caption)
+            Button(role: .destructive) {
+                store.delete(ids: [pass.id])
+            } label: {
+                Image(systemName: "trash")
+            }
+        }
+    }
+}
+
+struct EmptyPassesView<AddButton: View>: View {
+    @ViewBuilder var addButton: () -> AddButton
 
     var body: some View {
         VStack(spacing: 16) {
@@ -297,16 +441,9 @@ struct EmptyPassesView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button {
-                onAdd()
-            } label: {
-                Label("新增凭证", systemImage: "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 10)
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
+            addButton()
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

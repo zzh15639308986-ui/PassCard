@@ -35,7 +35,19 @@ enum PassImport {
     /// Identity is title + start minute; importing twice must not duplicate
     /// the whole calendar.
     static func dedupeKey(_ event: ImportedEvent) -> String {
-        "\(event.title)|\(iso(event.start))"
+        key(title: event.title, start: event.start)
+    }
+
+    static func key(title: String, start: Date) -> String {
+        "\(title)|\(iso(start))"
+    }
+
+    /// The stored-side twin of dedupeKey, for passes already in the store.
+    static func key(of pass: Pass) -> String? {
+        guard pass.type == .event,
+              let title = pass.fields.text("title"),
+              let start = pass.fields.date("start_at") else { return nil }
+        return key(title: title, start: start)
     }
 
     static func dedupe(_ events: [ImportedEvent], against existing: [Pass]) -> [ImportedEvent] {

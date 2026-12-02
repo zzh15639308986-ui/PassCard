@@ -47,6 +47,26 @@ enum AutoCollect {
         set { defaults.set(newValue, forKey: "selectedCalendars") }
     }
 
+    // MARK: - Import rejection
+
+    /// Dedupe keys of event passes the user deleted. Without this, deleting a
+    /// 节气 pass is pointless: the next silent import pulls it straight back
+    /// from the calendar. Delete once = never auto-collected again.
+    static var rejectedImportKeys: Set<String> {
+        get { Set(defaults.stringArray(forKey: "rejectedImports") ?? []) }
+        set { defaults.set(Array(newValue), forKey: "rejectedImports") }
+    }
+
+    static func rejectImportKey(_ key: String) {
+        var keys = rejectedImportKeys
+        keys.insert(key)
+        rejectedImportKeys = keys
+    }
+
+    static func isImportRejected(_ key: String) -> Bool {
+        rejectedImportKeys.contains(key)
+    }
+
     private static var defaultTime: Date {
         Calendar.current.date(bySettingHour: 7, minute: 30, second: 0, of: Date()) ?? Date()
     }

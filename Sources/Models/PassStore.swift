@@ -111,6 +111,7 @@ final class PassStore: ObservableObject {
         } catch {
             errors.append(error.localizedDescription)
         }
+        events.removeAll { AutoCollect.isImportRejected(PassImport.dedupeKey($0)) }
         let fresh = PassImport.dedupe(events, against: passes)
         let added = importSchedule(events)
         await checkOffImportedReminders(fresh)
@@ -122,7 +123,6 @@ final class PassStore: ObservableObject {
             lastError = errors.joined(separator: "\n")
         }
     }
-
     /// Silent twin of importFromSystem for the foreground sync: only runs when
     /// permission was already granted, so nobody gets a prompt they did not
     /// ask for, and stays quiet when nothing new arrived.
@@ -138,6 +138,7 @@ final class PassStore: ObservableObject {
         if PassEventKit.remindersAccessGranted() {
             events += (try? await PassEventKit.fetchUpcomingReminders()) ?? []
         }
+        events.removeAll { AutoCollect.isImportRejected(PassImport.dedupeKey($0)) }
         guard !events.isEmpty else { return }
         let fresh = PassImport.dedupe(events, against: passes)
         let added = importSchedule(events)
@@ -234,9 +235,10 @@ final class PassStore: ObservableObject {
     func delete(ids: [UUID]) {
         let removing = Set(ids)
         PassReminders.cancel(ids: ids)
-        for id in ids {
-            removeCover(id: id)
-            LiveActivityController.end(for: id)
+        for pass in passes where removing.contains(pass.id) {
+            if let key = PassImport.key(of: pass) { AutoCollect.rejectImportKey(key) }
+            removeCover(id: pass.id)
+            LiveActivityController.end(for: pass.id)
         }
         passes.removeAll { removing.contains($0.id) }
         save()
@@ -276,6 +278,9 @@ final class PassStore: ObservableObject {
     }
 
     func deleteAllCompleted() {
+        for pass in passes where pass.isCompleted {
+            if let key = PassImport.key(of: pass) { AutoCollect.rejectImportKey(key) }
+        }
         passes.removeAll(where: \.isCompleted)
         save()
     }
