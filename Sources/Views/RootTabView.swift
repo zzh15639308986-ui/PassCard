@@ -76,7 +76,8 @@ struct RootTabView: View {
     private func symbol(_ tab: TabModel.Tab) -> String {
         switch tab {
         case .passes: return "ticket"
-        case .recap: return "calendar"
+        // 朝夕是「这一天」的问候页，日出比日历更贴切。
+        case .recap: return "sunrise"
         case .automation: return "bolt.badge.clock"
         }
     }
