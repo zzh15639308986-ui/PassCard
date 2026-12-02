@@ -84,6 +84,10 @@ struct GetTodayPassIntent: AppIntent {
     static var openAppWhenRun: Bool = true
 
     struct Result: IntentResult {
+        // Xcode 26's SDK no longer synthesizes this; the note on the failed
+        // build named it explicitly.
+        var value: Never? { nil }
+
         @Parameter(title: "标题") var title: String
         @Parameter(title: "编号") var code: String
         @Parameter(title: "摘要") var summary: String
