@@ -135,18 +135,35 @@ class RecognitionPipeline:
                                 started, snapshot, fallback_used, fatal=True)
 
         errors = validate(pass_type, fields)
-        if errors and self.repair:
-            try:
-                _, repaired = unwrap(self.client.complete_json(
-                    prompts.extract_system(pass_type),
-                    prompts.repair_user(pass_type, errors), data_url))
-                new_errors = validate(pass_type, repaired)
-                if len(new_errors) < len(errors):
-                    fields, errors = repaired, new_errors
-                else:
-                    warnings.append("repair attempt did not improve result")
-            except ArkError as exc:
-                warnings.append("repair failed: %s" % exc)
+        if errors:
+            # A missing required field means the screenshot genuinely lacks it.
+            # Sending that to repair makes the model invent values to fill the
+            # gap (a fabricated train number was observed), so only structural
+            # problems (bad dates, enums, numbers) get a repair round; missing
+            # fields are downgraded to warnings and the result is accepted.
+            structural = [e for e in errors
+                          if not e.startswith("missing required field")]
+            missing = [e for e in errors
+                       if e.startswith("missing required field")]
+            if structural and self.repair:
+                try:
+                    _, repaired = unwrap(self.client.complete_json(
+                        prompts.extract_system(pass_type),
+                        prompts.repair_user(pass_type, structural), data_url))
+                    new_errors = validate(pass_type, repaired)
+                    new_structural = [e for e in new_errors
+                                      if not e.startswith("missing required field")]
+                    if len(new_structural) < len(structural):
+                        fields, structural = repaired, new_structural
+                        missing = [e for e in new_errors
+                                   if e.startswith("missing required field")]
+                    else:
+                        warnings.append("repair attempt did not improve result")
+                except ArkError as exc:
+                    warnings.append("repair failed: %s" % exc)
+            warnings.extend("accepted without %s" % e.split("missing required field ", 1)[-1]
+                            for e in missing)
+            errors = structural
 
         return self._finish(digest, pass_type, fields, errors, warnings, started,
                             snapshot, fallback_used)

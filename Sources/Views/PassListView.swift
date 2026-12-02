@@ -44,15 +44,15 @@ struct PassListView: View {
                 if !store.passes.isEmpty && !store.isRecognizing {
                     addMenu {
                         Image(systemName: "plus")
-                            .font(.system(size: 22, weight: .semibold))
+                            .font(.system(size: 26, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 56, height: 56)
+                            .frame(width: 64, height: 64)
                             .background(Color.accentColor, in: Circle())
                             .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
                     }
                     .padding(.trailing, 20)
                     // 抬高到胶囊栏上方一段距离，避免和胶囊挤在同一行。
-                    .padding(.bottom, 180)
+                    .padding(.bottom, 130)
                 }
             }
             .sheet(item: $detailItem) { item in
@@ -417,6 +417,10 @@ struct ArchiveView: View {
             Spacer(minLength: 4)
             Button("恢复") {
                 store.reopen(pass)
+                // 恢复的凭证回到主列表；关掉归档页让用户直接看到它，
+                // 不然行从归档里消失会像被删掉了一样。
+                store.lastResultNote = "已恢复「\(pass.presentation.title)」，回到凭证列表了。"
+                dismiss()
             }
             .font(.caption)
             Button(role: .destructive) {

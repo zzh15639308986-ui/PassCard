@@ -235,15 +235,17 @@ case("extract-non-object", ["train", "[1, 2, 3]"],
       chk_calls(2), chk_error("expected a JSON object")])
 
 # --- validation and repair ----------------------------------------------
-case("missing-required-repair-fixes",
+case("missing-required-accepted-no-repair",
      ["train", {"from_station": "上海虹桥"}, TRAIN_OK],
-     [chk_ok_true, chk_calls(3), chk_field("train_no", "G102")])
+     [chk_ok_true, chk_calls(2), chk_no_field("train_no"),
+      chk_warning("accepted without")])
 
-case("missing-required-repair-fails",
-     ["train", {"from_station": "上海虹桥"}, {"from_station": "北京南"}],
-     [lambda r, c: expect(r["ok"] is False, "expected ok=False"),
-      chk_calls(3), chk_error("train_no"),
-      chk_warning("did not improve")])
+case("missing-required-not-repaired-structural-is",
+     ["train", {"from_station": "上海虹桥", "depart_at": "11月28日下午两点半"},
+      {"from_station": "上海虹桥", "depart_at": "2026-11-28T14:00:00"}],
+     [chk_ok_true, chk_calls(3), chk_no_field("train_no"),
+      chk_field("depart_at", "2026-11-28T14:00:00"),
+      chk_warning("accepted without")])
 
 case("bad-enum-repair-fixes",
      ["subscription", {"service": "腾讯视频", "cycle": "biweekly"},
@@ -342,8 +344,11 @@ def run():
         print("ok    %-38s calls=%d (2nd call: 0)" % ("cache-hit", calls_after_first))
     REPORT.append({"name": "cache-hit", "result": second, "problems": cache_problems})
 
-    # failed results must not be cached
-    client = FakeClient(["train", {"from_station": "上海虹桥"}] * 2)
+    # failed results must not be cached (a structural error that repair=False
+    # leaves in place stays invalid; missing required fields alone are now
+    # accepted and legitimately cached)
+    client = FakeClient(["subscription",
+                         {"service": "腾讯视频", "cycle": "biweekly"}] * 2)
     pipe = RecognitionPipeline(client, cache_dir=cache_dir, repair=False)
     bad = pipe.recognize(b"uncacheable-broken-image")
     calls_after_first = client.calls
