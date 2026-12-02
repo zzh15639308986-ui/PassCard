@@ -936,6 +936,13 @@ final class PassSeatMapAndWakeTests: XCTestCase {
         XCTAssertTrue(url.absoluteString.contains("daddr=%"))
         XCTAssertNil(PassMapsLink.navigationURL(destination: ""))
     }
+
+    func testNavigationFlagIsConsumedOnce() {
+        XCTAssertNil(PassLiveActivityFlags.consumeNavigation())
+        PassLiveActivityFlags.queueNavigation(destination: "南阳东站")
+        XCTAssertEqual(PassLiveActivityFlags.consumeNavigation(), "南阳东站")
+        XCTAssertNil(PassLiveActivityFlags.consumeNavigation())
+    }
 }
 
 // MARK: - Custom covers (user-supplied posters and brand images)

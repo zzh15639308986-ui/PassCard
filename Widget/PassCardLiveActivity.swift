@@ -148,12 +148,11 @@ struct PassCardLiveActivity: Widget {
             Button(intent: CompletePassIntent(passID: passID)) {
                 pill("完成", "checkmark.circle.fill")
             }
-            // OpenURLIntent is iOS 18+; on a 17 device the card simply has no
-            // navigate pill.
-            if #available(iOSApplicationExtension 18.0, *),
-               let destination = context.state.destination,
-               let url = PassMapsLink.navigationURL(destination: destination) {
-                Button(intent: OpenURLIntent(url)) {
+            // OpenURLIntent does nothing as a Live Activity button; this
+            // custom intent brings the app up, and the app opens Maps.
+            if let destination = context.state.destination,
+               PassMapsLink.navigationURL(destination: destination) != nil {
+                Button(intent: NavigatePassIntent(destination: destination)) {
                     pill("导航", "arrow.triangle.turn.up.right.diamond.fill")
                 }
             }

@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UIKit
 
 @MainActor
 struct PassListView: View {
@@ -282,6 +283,10 @@ struct PassListView: View {
            let pass = store.pass(id: id), !pass.isCompleted {
             store.markCompleted(pass)
             store.lastResultNote = "已在锁屏上标记「\(pass.presentation.title)」为\(pass.type.completionVerb)。"
+        }
+        if let destination = PassLiveActivityFlags.consumeNavigation(),
+           let url = PassMapsLink.navigationURL(destination: destination) {
+            UIApplication.shared.open(url)
         }
     }
 

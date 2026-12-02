@@ -10,6 +10,7 @@ import Foundation
 /// process because ActivityKit state lives in the system.
 enum PassLiveActivityFlags {
     private static let completeKey = "pendingCompletePass"
+    private static let navigateKey = "pendingNavigationURL"
 
     static func queueComplete(passID: String) {
         UserDefaults.standard.set(passID, forKey: completeKey)
@@ -19,6 +20,16 @@ enum PassLiveActivityFlags {
         guard let raw = UserDefaults.standard.string(forKey: completeKey) else { return nil }
         UserDefaults.standard.removeObject(forKey: completeKey)
         return UUID(uuidString: raw)
+    }
+
+    static func queueNavigation(destination: String) {
+        UserDefaults.standard.set(destination, forKey: navigateKey)
+    }
+
+    static func consumeNavigation() -> String? {
+        guard let raw = UserDefaults.standard.string(forKey: navigateKey) else { return nil }
+        UserDefaults.standard.removeObject(forKey: navigateKey)
+        return raw
     }
 }
 
@@ -40,6 +51,25 @@ struct CompletePassIntent: LiveActivityIntent {
             }
         }
         PassLiveActivityFlags.queueComplete(passID: passID)
+        return .result()
+    }
+}
+
+/// The system OpenURLIntent silently does nothing as a Live Activity button,
+/// so navigation rides the same openAppWhenRun path as 完成: the intent only
+/// queues the destination, and the app opens Apple Maps once it is up.
+struct NavigatePassIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "导航到地点"
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "目的地")
+    var destination: String
+
+    init() { destination = "" }
+    init(destination: String) { self.destination = destination }
+
+    func perform() async throws -> some IntentResult {
+        PassLiveActivityFlags.queueNavigation(destination: destination)
         return .result()
     }
 }
