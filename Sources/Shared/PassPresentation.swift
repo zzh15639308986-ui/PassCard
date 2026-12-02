@@ -327,6 +327,8 @@ extension PassActivityAttributes.ContentState {
             originTime: originTime,
             destinationTime: destinationTime,
             durationText: durationText,
-            brand: f.text("brand"))
+            // 存解析后的 asset 名而不是原始文字：锁屏按 asset 命中，
+            // 让没有 brand 字段的旧卡片也能显示品牌图标和配色。
+            brand: pass.brand?.asset)
     }
 }

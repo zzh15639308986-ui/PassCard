@@ -54,6 +54,12 @@ struct PassBrand {
         }
     }
 
+    /// 锁屏卡片按 asset 名直接取品牌，配合上面兜底解析后的载荷，旧卡片也能亮。
+    static func byAsset(_ asset: String?) -> PassBrand? {
+        guard let asset, !asset.isEmpty else { return nil }
+        return catalogue.first { $0.asset == asset }
+    }
+
     var image: UIImage? { UIImage(named: asset) }
 
     /// 火车票在没有其它平台署名时的默认图标。

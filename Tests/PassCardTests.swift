@@ -362,7 +362,7 @@ final class PassCardTests: XCTestCase {
         let pass = try makePass("pickup_food", #"{"code":"A100","brand":"瑞幸咖啡"}"#)
         XCTAssertEqual(pass.brand?.asset, "brand_luckin")
         XCTAssertEqual(pass.accentTint, pass.brand?.tint)
-        XCTAssertEqual(PassActivityAttributes.ContentState(pass).brand, "瑞幸咖啡")
+        XCTAssertEqual(PassActivityAttributes.ContentState(pass).brand, "brand_luckin")
 
         let plain = try makePass("pickup_food", #"{"code":"A100"}"#)
         XCTAssertNil(plain.brand)
@@ -392,6 +392,12 @@ final class PassCardTests: XCTestCase {
         let blob = Pass(type: .pickupFood,
                         fields: ["qr_payload": .string(String(repeating: "xkfcy", count: 20))])
         XCTAssertNil(blob.brand)
+
+        // 兜底命中的品牌会写进锁屏载荷的 asset，byAsset 能原样还原。
+        XCTAssertEqual(PassActivityAttributes.ContentState(mixue).brand, "brand_mixue")
+        XCTAssertEqual(PassBrand.byAsset("brand_mixue")?.asset, "brand_mixue")
+        XCTAssertNil(PassBrand.byAsset(nil))
+        XCTAssertNil(PassBrand.byAsset(""))
     }
 
     // MARK: - Persistence

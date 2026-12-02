@@ -79,7 +79,7 @@ struct PassCardLiveActivity: Widget {
     private func lockScreenView(_ context: ActivityViewContext<PassActivityAttributes>) -> some View {
         let state = context.state
         let type = PassType(rawValue: context.attributes.typeRaw) ?? .unknown
-        let brand = PassBrand.match(state.brand)
+        let brand = PassBrand.byAsset(state.brand) ?? PassBrand.match(state.brand)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
                 if let brand, let image = brand.image {
