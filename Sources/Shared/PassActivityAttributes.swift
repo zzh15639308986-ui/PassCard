@@ -19,6 +19,9 @@ struct PassActivityAttributes: ActivityAttributes {
         var originTime: String?
         var destinationTime: String?
         var durationText: String?
+        /// 识别出的品牌名，widget 侧用它换真实品牌图标和品牌色。
+        /// Optional so activities created before brands existed still decode.
+        var brand: String?
 
         var isRoute: Bool { originTime != nil || destinationTime != nil }
     }

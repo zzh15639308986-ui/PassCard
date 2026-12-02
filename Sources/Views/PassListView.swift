@@ -401,11 +401,7 @@ struct ArchiveView: View {
 
     private func row(_ pass: Pass) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: pass.type.symbolName)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(pass.type.tint)
-                .frame(width: 30, height: 30)
-                .background(pass.type.tint.opacity(0.14), in: Circle())
+            PassBrandIcon(pass: pass, size: 30)
             VStack(alignment: .leading, spacing: 1) {
                 Text(pass.presentation.title)
                     .font(.footnote.weight(.semibold))
@@ -479,11 +475,7 @@ struct NextEventBanner: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 10) {
-                Image(systemName: pass.type.symbolName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(pass.type.tint)
-                    .frame(width: 30, height: 30)
-                    .background(pass.type.tint.opacity(0.14), in: Circle())
+                PassBrandIcon(pass: pass, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(pass.presentation.title)
                         .font(.footnote.weight(.semibold))
@@ -492,7 +484,7 @@ struct NextEventBanner: View {
                     TimelineView(.periodic(from: .now, by: 30)) { context in
                         Text(countdown(now: context.date))
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(pass.type.tint)
+                            .foregroundStyle(pass.accentTint)
                     }
                 }
                 Spacer(minLength: 0)

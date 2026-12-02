@@ -344,6 +344,31 @@ final class PassCardTests: XCTestCase {
         XCTAssertFalse(state.primary.isEmpty)
     }
 
+    // MARK: - Brand matching
+
+    func testBrandMatchesRealNamesAndFallsBack() throws {
+        XCTAssertEqual(PassBrand.match("铁路12306")?.asset, "brand_12306")
+        XCTAssertEqual(PassBrand.match("瑞幸咖啡")?.asset, "brand_luckin")
+        XCTAssertEqual(PassBrand.match("星巴克中国")?.asset, "brand_starbucks")
+        XCTAssertEqual(PassBrand.match("饿了么")?.asset, "brand_eleme")
+        XCTAssertEqual(PassBrand.match("淘宝闪购")?.asset, "brand_eleme")
+        XCTAssertNil(PassBrand.match("路边小摊"))
+        XCTAssertNil(PassBrand.match(nil))
+        XCTAssertNil(PassBrand.match(""))
+    }
+
+    func testPassUsesBrandTintAndContentStateCarriesBrand() throws {
+        let pass = try makePass("pickup_food", #"{"code":"A100","brand":"瑞幸咖啡"}"#)
+        XCTAssertEqual(pass.brand?.asset, "brand_luckin")
+        XCTAssertEqual(pass.accentTint, pass.brand?.tint)
+        XCTAssertEqual(PassActivityAttributes.ContentState(pass).brand, "瑞幸咖啡")
+
+        let plain = try makePass("pickup_food", #"{"code":"A100"}"#)
+        XCTAssertNil(plain.brand)
+        XCTAssertEqual(plain.accentTint, PassType.pickupFood.tint)
+        XCTAssertNil(PassActivityAttributes.ContentState(plain).brand)
+    }
+
     // MARK: - Persistence
 
     func testPassCodableRoundTrip() throws {

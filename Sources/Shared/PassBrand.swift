@@ -1,0 +1,90 @@
+import SwiftUI
+import UIKit
+
+/// 识别出的品牌文字 → 真实 App 图标 + 品牌主题色。
+/// 匹配不到就退回类型图标/类型色，永远有兜底。
+struct PassBrand {
+    let asset: String
+    let tint: Color
+    let keywords: [String]
+
+    init(asset: String, tint: (Int, Int, Int), keywords: [String]) {
+        self.asset = asset
+        self.tint = Color(red: Double(tint.0) / 255,
+                          green: Double(tint.1) / 255,
+                          blue: Double(tint.2) / 255)
+        self.keywords = keywords
+    }
+
+    /// 图标来自 iTunes 官方接口的 App Store 图标（Sources/Shared/Brands/），
+    /// 仅用于向用户标示凭证来源。
+    static let catalogue: [PassBrand] = [
+        PassBrand(asset: "brand_12306", tint: (0x2B, 0x7C, 0xD3), keywords: ["12306", "铁路"]),
+        PassBrand(asset: "brand_umetrip", tint: (0xE2, 0x3D, 0x28), keywords: ["航旅纵横"]),
+        PassBrand(asset: "brand_zhixing", tint: (0x3D, 0x7E, 0xFF), keywords: ["智行"]),
+        PassBrand(asset: "brand_tongcheng", tint: (0x0C, 0x88, 0xF0), keywords: ["同程"]),
+        PassBrand(asset: "brand_ctrip", tint: (0x25, 0x77, 0xE3), keywords: ["携程", "ctrip"]),
+        PassBrand(asset: "brand_fliggy", tint: (0xFF, 0xC9, 0x00), keywords: ["飞猪"]),
+        PassBrand(asset: "brand_qunar", tint: (0x29, 0xA9, 0xE1), keywords: ["去哪儿", "qunar"]),
+        PassBrand(asset: "brand_meituan", tint: (0xFF, 0xC3, 0x00), keywords: ["美团"]),
+        PassBrand(asset: "brand_eleme", tint: (0x00, 0x97, 0xFF), keywords: ["饿了么", "淘宝闪购"]),
+        PassBrand(asset: "brand_luckin", tint: (0x00, 0x3C, 0x82), keywords: ["瑞幸", "luckin"]),
+        PassBrand(asset: "brand_starbucks", tint: (0x00, 0x75, 0x4A), keywords: ["星巴克", "starbucks"]),
+        PassBrand(asset: "brand_kfc", tint: (0xE4, 0x00, 0x2B), keywords: ["肯德基", "kfc"]),
+        PassBrand(asset: "brand_mcdonald", tint: (0xFF, 0xBC, 0x0D), keywords: ["麦当劳", "mcdonald", "金拱门"]),
+        PassBrand(asset: "brand_heytea", tint: (0x4A, 0x4A, 0x4A), keywords: ["喜茶", "heytea"]),
+        PassBrand(asset: "brand_mixue", tint: (0xE6, 0x00, 0x12), keywords: ["蜜雪"]),
+        PassBrand(asset: "brand_maoyan", tint: (0xEF, 0x42, 0x38), keywords: ["猫眼"]),
+        PassBrand(asset: "brand_taopiaopiao", tint: (0xFF, 0x33, 0x66), keywords: ["淘票票"]),
+        PassBrand(asset: "brand_damai", tint: (0xFF, 0x2D, 0x79), keywords: ["大麦"]),
+        PassBrand(asset: "brand_wanda", tint: (0xB0, 0x1F, 0x24), keywords: ["万达"]),
+        PassBrand(asset: "brand_sf", tint: (0xA6, 0x19, 0x2E), keywords: ["顺丰"]),
+        PassBrand(asset: "brand_cainiao", tint: (0xFF, 0x6A, 0x00), keywords: ["菜鸟"]),
+        PassBrand(asset: "brand_jd", tint: (0xE1, 0x25, 0x1B), keywords: ["京东"]),
+        PassBrand(asset: "brand_didi", tint: (0xFF, 0x7E, 0x28), keywords: ["滴滴"]),
+        PassBrand(asset: "brand_amap", tint: (0x00, 0x91, 0xFF), keywords: ["高德"]),
+    ]
+
+    static func match(_ text: String?) -> PassBrand? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty else { return nil }
+        let lower = text.lowercased()
+        return catalogue.first { brand in
+            brand.keywords.contains { lower.contains($0) }
+        }
+    }
+
+    var image: UIImage? { UIImage(named: asset) }
+}
+
+extension Pass {
+    var brand: PassBrand? { PassBrand.match(fields.text("brand")) }
+
+    /// 品牌色优先，其次类型色。
+    var accentTint: Color { brand?.tint ?? type.tint }
+}
+
+/// 凭证行/横幅/归档的图标位：品牌命中时用真实 App 图标，
+/// 否则用类型色的圆形符号。
+struct PassBrandIcon: View {
+    let pass: Pass
+    var size: CGFloat
+
+    var body: some View {
+        if let brand = pass.brand, let image = brand.image {
+            Image(uiImage: image)
+                .resizable()
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+        } else {
+            ZStack {
+                Circle()
+                    .fill(pass.accentTint.opacity(0.15))
+                    .frame(width: size, height: size)
+                Image(systemName: pass.type.symbolName)
+                    .font(.system(size: size * 0.45, weight: .semibold))
+                    .foregroundStyle(pass.accentTint)
+            }
+        }
+    }
+}

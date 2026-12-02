@@ -67,14 +67,7 @@ struct PassRowView: View {
 
     private var rowContent: some View {
         HStack(alignment: .top, spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(pass.type.tint.opacity(0.15))
-                    .frame(width: 40, height: 40)
-                Image(systemName: pass.type.symbolName)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(pass.type.tint)
-            }
+            PassBrandIcon(pass: pass, size: 40)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -86,13 +79,13 @@ struct PassRowView: View {
                             .font(.caption2.weight(.medium))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(pass.type.tint.opacity(0.18), in: Capsule())
-                            .foregroundStyle(pass.type.tint)
+                            .background(pass.accentTint.opacity(0.18), in: Capsule())
+                            .foregroundStyle(pass.accentTint)
                     }
                     if pass.hasReminder {
                         Image(systemName: "bell.badge.fill")
                             .font(.caption2)
-                            .foregroundStyle(pass.type.tint)
+                            .foregroundStyle(pass.accentTint)
                             .accessibilityLabel("已开启提醒")
                     }
                 }

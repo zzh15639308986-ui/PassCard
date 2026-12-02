@@ -326,6 +326,7 @@ extension PassActivityAttributes.ContentState {
             destination: destination,
             originTime: originTime,
             destinationTime: destinationTime,
-            durationText: durationText)
+            durationText: durationText,
+            brand: f.text("brand"))
     }
 }

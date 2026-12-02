@@ -79,13 +79,21 @@ struct PassCardLiveActivity: Widget {
     private func lockScreenView(_ context: ActivityViewContext<PassActivityAttributes>) -> some View {
         let state = context.state
         let type = PassType(rawValue: context.attributes.typeRaw) ?? .unknown
+        let brand = PassBrand.match(state.brand)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                Image(systemName: state.symbolName)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
+                if let brand, let image = brand.image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .frame(width: 42, height: 42)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else {
+                    Image(systemName: state.symbolName)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 42, height: 42)
+                        .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
+                }
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(state.isRoute ? "\(state.primary) · \(context.attributes.kindLabel)" : state.title)
@@ -125,7 +133,8 @@ struct PassCardLiveActivity: Widget {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .activityBackgroundTint(type.tint)
+        // 品牌命中时整张锁屏卡跟着品牌色走，否则保持类型色。
+        .activityBackgroundTint(brand?.tint ?? type.tint)
         .activitySystemActionForegroundColor(.white)
     }
 
