@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var serverText = AppSettings.shared.serverURLString
     @State private var tokenText = AppSettings.shared.serverToken
+    @State private var navigationApp = AppSettings.shared.navigationApp
     @State private var testState: TestState = .idle
     /// Bumped when the view re-appears (e.g. popping back from the calendar
     /// picker) so the "只收这些日历" count is not stale.
@@ -68,6 +69,20 @@ struct SettingsView: View {
                     } label: {
                         LabeledContent("只收这些日历", value: calendarSummary)
                     }
+                }
+
+                Section("导航") {
+                    Picker("导航应用", selection: $navigationApp) {
+                        ForEach(NavigationApp.allCases.filter(\.isInstalled)) { app in
+                            Text(app.label).tag(app)
+                        }
+                    }
+                    .onChange(of: navigationApp) { _, newValue in
+                        AppSettings.shared.navigationApp = newValue
+                    }
+                    Text("点锁屏卡片的「导航」时用这个 App。高德/百度/QQ 地图需要先查到目的地的经纬度，查不到会自动退回 Apple 地图。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("锁屏卡片") {

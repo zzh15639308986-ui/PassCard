@@ -8,6 +8,14 @@ final class AppSettings {
     private let defaults = UserDefaults.standard
     private let serverURLKey = "server.baseURL"
     private let serverTokenKey = "server.token"
+    private let navigationAppKey = "navigation.app"
+
+    /// Which map app a lock-screen 导航 tap opens. Defaults to Apple Maps so
+    /// nothing happens the user did not choose.
+    var navigationApp: NavigationApp {
+        get { NavigationApp(rawValue: defaults.string(forKey: navigationAppKey) ?? "") ?? .apple }
+        set { defaults.set(newValue.rawValue, forKey: navigationAppKey) }
+    }
 
     var serverURLString: String {
         get { defaults.string(forKey: serverURLKey) ?? "" }

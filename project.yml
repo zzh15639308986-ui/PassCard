@@ -46,6 +46,12 @@ targets:
         NSCalendarsFullAccessUsageDescription: 用于把系统日历里的日程导入喵卡，以及把凭证时间写入日历。
         NSRemindersFullAccessUsageDescription: 用于把凭证的场次提醒加入系统提醒事项。
         NSRemindersUsageDescription: 用于把凭证的场次提醒加入系统提醒事项。
+        # canOpenURL only reports true for schemes listed here, so the 导航
+        # app picker can detect which third-party maps are installed.
+        LSApplicationQueriesSchemes:
+          - iosamap
+          - baidumap
+          - qqmap
         # The backend is plain HTTP on a LAN address. NSAllowsLocalNetworking is
         # the sanctioned key for that; NSAllowsArbitraryLoads is here only so a
         # LAN IP cannot be blocked by an ATS edge case. DELETE IT BEFORE

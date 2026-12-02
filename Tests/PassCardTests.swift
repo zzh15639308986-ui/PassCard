@@ -1,3 +1,4 @@
+import CoreLocation
 import UIKit
 import XCTest
 @testable import PassCard
@@ -942,6 +943,23 @@ final class PassSeatMapAndWakeTests: XCTestCase {
         PassLiveActivityFlags.queueNavigation(destination: "南阳东站")
         XCTAssertEqual(PassLiveActivityFlags.consumeNavigation(), "南阳东站")
         XCTAssertNil(PassLiveActivityFlags.consumeNavigation())
+    }
+
+    func testNavigationAppURLsNeedCoordinatesAndAppleUsesName() throws {
+        let coord = CLLocationCoordinate2D(latitude: 33.0, longitude: 112.5)
+        // Third-party maps build nothing without a resolved coordinate.
+        XCTAssertNil(NavigationApp.amap.navigationURL(name: "南阳东站", coordinate: nil))
+        XCTAssertNil(NavigationApp.baidu.navigationURL(name: "南阳东站", coordinate: nil))
+        XCTAssertNil(NavigationApp.qq.navigationURL(name: "南阳东站", coordinate: nil))
+
+        let amap = try XCTUnwrap(NavigationApp.amap.navigationURL(name: "南阳东站", coordinate: coord))
+        XCTAssertEqual(amap.scheme, "iosamap")
+        XCTAssertTrue(amap.absoluteString.contains("lat=33"))
+        XCTAssertTrue(amap.absoluteString.contains("lon=112.5"))
+
+        // Apple ignores the coordinate and uses the place name directly.
+        let apple = try XCTUnwrap(NavigationApp.apple.navigationURL(name: "北京南站", coordinate: nil))
+        XCTAssertEqual(apple.host, "maps.apple.com")
     }
 }
 
