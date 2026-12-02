@@ -5,6 +5,7 @@ import SwiftUI
 struct PassListView: View {
     @EnvironmentObject private var store: PassStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @State private var pickerItem: PhotosPickerItem?
     @State private var showSettings = false
     @State private var showAddOptions = false
@@ -202,9 +203,6 @@ struct PassListView: View {
             store.markCompleted(pass)
             store.lastResultNote = "已在锁屏上标记「\(pass.presentation.title)」为\(pass.type.completionVerb)。"
         }
-        if let id = PassLiveActivityFlags.consumeOpen() {
-            detailItem = PassDetailItem(id: id)
-        }
     }
 
     /// One plus button is the whole primary surface; everything else lives in
@@ -237,6 +235,14 @@ struct PassListView: View {
                     Label("从日历/提醒事项导入", systemImage: "square.and.arrow.down")
                 }
                 .disabled(store.isRecognizing)
+                // Automations live in the system Shortcuts app, not in 喵卡;
+                // this deep link drops the user straight into the automation
+                // editor where 喵卡's intents (添加凭证) are selectable.
+                Button {
+                    openURL(URL(string: "shortcuts://create-automation")!)
+                } label: {
+                    Label("自动化（打开快捷指令）", systemImage: "wand.and.stars")
+                }
                 if LiveActivityController.runningCount > 0 {
                     Button(role: .destructive) {
                         LiveActivityController.endAll()

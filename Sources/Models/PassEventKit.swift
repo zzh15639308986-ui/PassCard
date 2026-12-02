@@ -105,8 +105,12 @@ enum PassEventKit {
 
         let reminders = try await withCheckedThrowingContinuation {
             (continuation: CheckedContinuation<[EKReminder], Error>) in
-            // The Xcode 26 SDK dropped the nil overload; match everything instead.
-            eventStore.fetchReminders(matching: NSPredicate(value: true)) { list in
+            // The Xcode 26 SDK dropped fetchReminders(matching: nil). A plain
+            // NSPredicate(value: true) compiled but crashed EventKit on a real
+            // device (it validates that predicates come from its own factory);
+            // predicateForReminders(in: nil) is the sanctioned "all reminders".
+            let predicate = eventStore.predicateForReminders(in: nil)
+            eventStore.fetchReminders(matching: predicate) { list in
                 continuation.resume(returning: list ?? [])
             }
         }

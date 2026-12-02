@@ -71,34 +71,32 @@ struct PassCardLiveActivity: Widget {
 
     /// 浮屏 tints each card by pass type instead of one flat colour; the tint
     /// rides in the attributes because Color itself is not Codable.
+    /// Height budget is tight: a tall card pushes notifications — and with
+    /// them the clock — off the Lock Screen, so only one action row is kept
+    /// and the trip-duration line was dropped.
     private func lockScreenView(_ context: ActivityViewContext<PassActivityAttributes>) -> some View {
         let state = context.state
         let type = PassType(rawValue: context.attributes.typeRaw) ?? .unknown
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
                 Image(systemName: state.symbolName)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
+                    .frame(width: 34, height: 34)
+                    .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: 10))
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(state.isRoute ? "\(state.primary) · \(context.attributes.kindLabel)" : state.title)
-                        .font(.caption)
+                        .font(.caption2)
                         .foregroundStyle(.white.opacity(0.75))
                         .lineLimit(1)
 
                     if state.isRoute {
                         routeLine(state)
                             .padding(.top, 1)
-                        if let duration = state.durationText {
-                            Text("全程 \(duration)")
-                                .font(.caption2)
-                                .foregroundStyle(.white.opacity(0.75))
-                        }
                     } else {
                         Text(state.primary)
-                            .font(.title2.weight(.bold).monospacedDigit())
+                            .font(.title3.weight(.bold).monospacedDigit())
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.55)
@@ -112,30 +110,27 @@ struct PassCardLiveActivity: Widget {
                     }
                 }
 
-                Spacer(minLength: 8)
+                Spacer(minLength: 6)
 
                 countdownView(state, alignment: .trailing)
             }
             actionButtons(context)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
         .activityBackgroundTint(type.tint)
         .activitySystemActionForegroundColor(.white)
     }
 
     /// 浮屏 puts actions right on the Lock Screen card. With no App Group the
-    /// buttons ride on openAppWhenRun intents: the card disappears immediately
-    /// (ActivityKit state is system-wide) and the app records the completion
-    /// when it comes up.
+    /// button rides on an openAppWhenRun intent: the card disappears
+    /// immediately (ActivityKit state is system-wide) and the app records the
+    /// completion when it comes up.
     private func actionButtons(_ context: ActivityViewContext<PassActivityAttributes>) -> some View {
         let passID = context.attributes.passID.uuidString
         return HStack(spacing: 8) {
             Button(intent: CompletePassIntent(passID: passID)) {
                 pill("完成", "checkmark.circle.fill")
-            }
-            Button(intent: ShowPassIntent(passID: passID)) {
-                pill("出示码", "qrcode")
             }
             // OpenURLIntent is iOS 18+; on a 17 device the card simply has no
             // navigate pill.
@@ -155,8 +150,8 @@ struct PassCardLiveActivity: Widget {
         Label(text, systemImage: symbol)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
             .background(.white.opacity(0.22), in: Capsule())
     }
 

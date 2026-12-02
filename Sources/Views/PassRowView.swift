@@ -119,6 +119,9 @@ struct PassRowView: View {
 
             Spacer(minLength: 0)
         }
+        // Plain-styled buttons only hit-test opaque content; without this the
+        // blank strip right of the text is dead.
+        .contentShape(Rectangle())
     }
 
     private func pin() {
@@ -136,7 +139,6 @@ struct PassRowView: View {
     }
 
     private func complete() {
-        LiveActivityController.end(for: pass.id)
         store.markCompleted(pass)
     }
 
@@ -160,7 +162,6 @@ struct PassRowView: View {
     }
 
     private func remove() {
-        LiveActivityController.end(for: pass.id)
         store.delete(ids: [pass.id])
     }
 }

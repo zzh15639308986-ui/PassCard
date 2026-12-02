@@ -10,7 +10,6 @@ import Foundation
 /// process because ActivityKit state lives in the system.
 enum PassLiveActivityFlags {
     private static let completeKey = "pendingCompletePass"
-    private static let openKey = "pendingOpenPass"
 
     static func queueComplete(passID: String) {
         UserDefaults.standard.set(passID, forKey: completeKey)
@@ -19,16 +18,6 @@ enum PassLiveActivityFlags {
     static func consumeComplete() -> UUID? {
         guard let raw = UserDefaults.standard.string(forKey: completeKey) else { return nil }
         UserDefaults.standard.removeObject(forKey: completeKey)
-        return UUID(uuidString: raw)
-    }
-
-    static func queueOpen(passID: String) {
-        UserDefaults.standard.set(passID, forKey: openKey)
-    }
-
-    static func consumeOpen() -> UUID? {
-        guard let raw = UserDefaults.standard.string(forKey: openKey) else { return nil }
-        UserDefaults.standard.removeObject(forKey: openKey)
         return UUID(uuidString: raw)
     }
 }
@@ -51,22 +40,6 @@ struct CompletePassIntent: LiveActivityIntent {
             }
         }
         PassLiveActivityFlags.queueComplete(passID: passID)
-        return .result()
-    }
-}
-
-struct ShowPassIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "出示凭证码"
-    static var openAppWhenRun: Bool = true
-
-    @Parameter(title: "凭证 ID")
-    var passID: String
-
-    init() { passID = "" }
-    init(passID: String) { self.passID = passID }
-
-    func perform() async throws -> some IntentResult {
-        PassLiveActivityFlags.queueOpen(passID: passID)
         return .result()
     }
 }

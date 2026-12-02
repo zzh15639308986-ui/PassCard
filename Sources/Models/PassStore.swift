@@ -93,12 +93,15 @@ final class PassStore: ObservableObject {
         guard let index = passes.firstIndex(where: { $0.id == pass.id }) else { return }
         passes[index].markCompleted()
         PassReminders.cancel(id: pass.id)
+        // A completed pass has nothing left to show on the Lock Screen.
+        LiveActivityController.end(for: pass.id)
         save()
     }
 
     func reopen(_ pass: Pass) {
         guard let index = passes.firstIndex(where: { $0.id == pass.id }) else { return }
         passes[index].reopen()
+        LiveActivityController.refresh(for: passes[index])
         save()
     }
 
@@ -120,13 +123,19 @@ final class PassStore: ObservableObject {
     func setField(_ key: String, value: String, for pass: Pass) {
         guard let index = passes.firstIndex(where: { $0.id == pass.id }) else { return }
         passes[index].fields[key] = .string(value)
+        // Without this the pinned card keeps showing the pre-edit values
+        // until it is manually removed and re-added.
+        LiveActivityController.refresh(for: passes[index])
         save()
     }
 
     func delete(ids: [UUID]) {
         let removing = Set(ids)
         PassReminders.cancel(ids: ids)
-        for id in ids { removeCover(id: id) }
+        for id in ids {
+            removeCover(id: id)
+            LiveActivityController.end(for: id)
+        }
         passes.removeAll { removing.contains($0.id) }
         save()
     }
