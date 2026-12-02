@@ -370,6 +370,30 @@ final class PassCardTests: XCTestCase {
         XCTAssertNil(PassActivityAttributes.ContentState(plain).brand)
     }
 
+    func testBrandFallsBackToTextAndTrainDefault() throws {
+        // 旧凭证没有 brand 字段，装上新版从商家文字直接命中，不必重新识别。
+        let mixue = Pass(type: .pickupFood,
+                         fields: ["merchant": .string("蜜雪冰城"), "code": .string("8234")])
+        XCTAssertEqual(mixue.brand?.asset, "brand_mixue")
+
+        // 火车票没有任何品牌署名时默认 12306。
+        let bare = Pass(type: .train,
+                        fields: ["train_no": .string("G3425"),
+                                 "from_station": .string("濮阳东"),
+                                 "to_station": .string("南阳东")])
+        XCTAssertEqual(bare.brand?.asset, "brand_12306")
+
+        // 显式 brand 字段仍然优先于兜底。
+        let explicit = Pass(type: .train,
+                            fields: ["brand": .string("智行"), "train_no": .string("G3425")])
+        XCTAssertEqual(explicit.brand?.asset, "brand_zhixing")
+
+        // 超长字段（二维码 blob）不参与匹配，避免子串误命中。
+        let blob = Pass(type: .pickupFood,
+                        fields: ["qr_payload": .string(String(repeating: "xkfcy", count: 20))])
+        XCTAssertNil(blob.brand)
+    }
+
     // MARK: - Persistence
 
     func testPassCodableRoundTrip() throws {

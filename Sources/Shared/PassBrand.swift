@@ -55,10 +55,24 @@ struct PassBrand {
     }
 
     var image: UIImage? { UIImage(named: asset) }
+
+    /// 火车票在没有其它平台署名时的默认图标。
+    static let trainDefault: PassBrand? = catalogue.first { $0.asset == "brand_12306" }
 }
 
 extension Pass {
-    var brand: PassBrand? { PassBrand.match(fields.text("brand")) }
+    /// 品牌命中顺序：后端写回的 brand 字段 → 扫描商家/场所/标题等文字 → 火车票默认 12306。
+    /// 中间那步是为了让 brand 字段出现之前识别的旧凭证，装上本版就能立刻亮图标，不必重新识别。
+    var brand: PassBrand? {
+        if let direct = PassBrand.match(fields.text("brand")) { return direct }
+        let haystack = fields.values
+            .compactMap(\.stringValue)
+            .filter { $0.count <= 40 }
+            .joined(separator: " ")
+        if let hit = PassBrand.match(haystack) { return hit }
+        if type == .train { return PassBrand.trainDefault }
+        return nil
+    }
 
     /// 品牌色优先，其次类型色。
     var accentTint: Color { brand?.tint ?? type.tint }

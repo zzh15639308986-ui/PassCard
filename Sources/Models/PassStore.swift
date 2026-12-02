@@ -204,7 +204,11 @@ final class PassStore: ObservableObject {
     func reopen(_ pass: Pass) {
         guard let index = passes.firstIndex(where: { $0.id == pass.id }) else { return }
         passes[index].reopen()
-        LiveActivityController.refresh(for: passes[index])
+        // 恢复的卡片挪到最前，用户回到主列表第一眼就能看到它；留在原位会被埋在
+        // 「以后」段底部，看起来像被删掉了。
+        let restored = passes.remove(at: index)
+        passes.insert(restored, at: 0)
+        LiveActivityController.refresh(for: restored)
         save()
     }
 

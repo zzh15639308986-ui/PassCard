@@ -416,11 +416,16 @@ struct ArchiveView: View {
             }
             Spacer(minLength: 4)
             Button("恢复") {
+                let store = self.store
+                let title = pass.presentation.title
                 store.reopen(pass)
-                // 恢复的凭证回到主列表；关掉归档页让用户直接看到它，
-                // 不然行从归档里消失会像被删掉了一样。
-                store.lastResultNote = "已恢复「\(pass.presentation.title)」，回到凭证列表了。"
+                // 恢复的凭证挪到主列表最前，关掉归档页让用户直接看到它。
                 dismiss()
+                // 「提示」alert 挂在列表上，和这个 sheet 同层。同一帧里 dismiss + 呈现
+                // alert 会被 SwiftUI 撕掉（"闪一下就没了"），所以等退场动画结束再弹。
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                    store.lastResultNote = "已恢复「\(title)」，回到凭证列表了。"
+                }
             }
             .font(.caption)
             Button(role: .destructive) {
