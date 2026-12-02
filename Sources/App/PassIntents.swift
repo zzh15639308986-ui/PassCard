@@ -74,6 +74,62 @@ struct RecognizeTextIntent: AppIntent {
     }
 }
 
+/// 浮屏's 「在快捷指令里用凭证」: hand today's pass to Shortcuts as variables.
+/// openAppWhenRun is on purpose — with no App Group a background intent
+/// process cannot read the app's store file, so the app opens once and the
+/// values travel back through the intent result.
+struct GetTodayPassIntent: AppIntent {
+    static var title: LocalizedStringResource = "获取今天的凭证"
+    static var description = IntentDescription("把今天（没有则最近一张）凭证的标题、编号和时间交给快捷指令当变量用。")
+    static var openAppWhenRun: Bool = true
+
+    struct Result: IntentResult {
+        @Parameter(title: "标题") var title: String
+        @Parameter(title: "编号") var code: String
+        @Parameter(title: "摘要") var summary: String
+    }
+
+    func perform() async throws -> Result {
+        let pass = PassShortcutSummary.pick(in: PassStore.shared)
+        guard let pass else {
+            return Result(title: "", code: "", summary: "今天没有凭证。")
+        }
+        let parts = PassShortcutSummary.lines(for: pass)
+        return Result(title: parts.title, code: parts.code, summary: parts.summary)
+    }
+}
+
+enum PassShortcutSummary {
+    /// Today's event first, otherwise the nearest upcoming pass.
+    static func pick(in store: PassStore, now: Date = Date()) -> Pass? {
+        let calendar = Calendar.current
+        if let today = store.activePasses.first(where: { pass in
+            guard let event = pass.presentation.countdownEnd else { return false }
+            return calendar.isDate(event, inSameDayAs: now)
+        }) {
+            return today
+        }
+        return store.activePasses
+            .filter { ($0.presentation.countdownEnd ?? .distantPast) > now }
+            .min {
+                ($0.presentation.countdownEnd ?? .distantFuture)
+                    < ($1.presentation.countdownEnd ?? .distantFuture)
+            }
+    }
+
+    static func lines(for pass: Pass) -> (title: String, code: String, summary: String) {
+        let presentation = pass.presentation
+        var summary = "\(presentation.title)：\(presentation.primary)"
+        if !presentation.secondary.isEmpty {
+            summary += "（\(presentation.secondary)）"
+        }
+        if let event = presentation.countdownEnd {
+            summary += "，\(presentation.countdownLabel ?? "开始")\(PassFormatter.dateTime(event))"
+        }
+        return (presentation.title, presentation.primary, summary)
+    }
+}
+
 /// 浮屏 supports Shortcuts; this is the minimal useful surface — one tap in
 /// the Shortcuts app (or via Back Tap / Action Button) lands straight in the
 /// add flow.
@@ -94,5 +150,12 @@ struct PassAppShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "识别短信文本",
             systemImageName: "text.bubble")
+        AppShortcut(
+            intent: GetTodayPassIntent(),
+            phrases: [
+                "用\(.applicationName)取今天的凭证",
+            ],
+            shortTitle: "获取今天的凭证",
+            systemImageName: "ticket")
     }
 }

@@ -76,7 +76,23 @@ enum PassEventKit {
 
     // MARK: - Import (浮屏's 「提醒事项和日历自动导进来」)
 
-    static func fetchUpcomingEvents(withinDays days: Int = 14) async throws -> [ImportedEvent] {
+    /// Auto-collect must stay silent: a permission prompt every time the app
+    /// comes forward would be worse than a manual import button.
+    static func eventsAccessGranted() -> Bool {
+        EKEventStore.authorizationStatus(for: .event) == .fullAccess
+    }
+
+    static func remindersAccessGranted() -> Bool {
+        EKEventStore.authorizationStatus(for: .reminders) == .fullAccess
+    }
+
+    static func calendarTitles() -> [String] {
+        guard eventsAccessGranted() else { return [] }
+        return eventStore.calendars(for: .event).map(\.title).sorted()
+    }
+
+    static func fetchUpcomingEvents(withinDays days: Int = 14,
+                                    onlyTitles: [String] = []) async throws -> [ImportedEvent] {
         // Reading needs full access; the write-only grant used for export
         // cannot see existing events.
         let granted = try await requestAccess { handler in
@@ -84,10 +100,15 @@ enum PassEventKit {
         }
         guard granted else { throw PassEventKitError.calendarAccessDenied }
 
+        var calendars: [EKCalendar]? = nil
+        if !onlyTitles.isEmpty {
+            let wanted = Set(onlyTitles)
+            calendars = eventStore.calendars(for: .event).filter { wanted.contains($0.title) }
+        }
         let calendar = Calendar.current
         let start = Date()
         guard let end = calendar.date(byAdding: .day, value: days, to: start) else { return [] }
-        let predicate = eventStore.predicateForEvents(withStart: start, end: end, calendars: nil)
+        let predicate = eventStore.predicateForEvents(withStart: start, end: end, calendars: calendars)
         return eventStore.events(matching: predicate).map { event in
             ImportedEvent(title: event.title?.isEmpty == false ? event.title! : "日程",
                           start: event.startDate,
@@ -126,7 +147,30 @@ enum PassEventKit {
                                  start: due,
                                  end: nil,
                                  location: nil,
-                                 source: "提醒事项")
+                                 source: "提醒事项",
+                                 sourceID: reminder.calendarItemIdentifier)
         }
+    }
+
+    /// 浮屏 checks the source reminder off once it has become a pass. Write
+    /// access was already granted by the fetch; failures stay silent because a
+    /// half-checked list is cosmetic, not data loss.
+    @discardableResult
+    static func completeReminders(ids: [String]) async -> Int {
+        guard !ids.isEmpty, remindersAccessGranted() else { return 0 }
+        let wanted = Set(ids)
+        let reminders = try? await withCheckedThrowingContinuation {
+            (continuation: CheckedContinuation<[EKReminder], Error>) in
+            let predicate = eventStore.predicateForReminders(in: nil)
+            eventStore.fetchReminders(matching: predicate) { list in
+                continuation.resume(returning: list ?? [])
+            }
+        }
+        var done = 0
+        for reminder in reminders ?? [] where !reminder.isCompleted && wanted.contains(reminder.calendarItemIdentifier) {
+            reminder.isCompleted = true
+            if (try? eventStore.save(reminder, commit: true)) != nil { done += 1 }
+        }
+        return done
     }
 }

@@ -9,6 +9,9 @@ struct ImportedEvent: Equatable {
     var location: String?
     /// Where it came from, e.g. a calendar name or 「提醒事项」.
     var source: String?
+    /// EventKit item id for reminders, so the source reminder can be checked
+    /// off after it becomes a pass. nil for calendar events (read-only).
+    var sourceID: String? = nil
 }
 
 enum PassImport {

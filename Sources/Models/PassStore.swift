@@ -4,6 +4,10 @@ import Foundation
 /// widget extension gets everything it needs from the activity payload.
 @MainActor
 final class PassStore: ObservableObject {
+    /// App Intents run inside the app process (openAppWhenRun), so they need
+    /// the same instance the UI observes.
+    static let shared = PassStore()
+
     @Published private(set) var passes: [Pass] = []
     @Published private(set) var isRecognizing = false
     @Published private(set) var recognitionStartedAt: Date?
@@ -97,7 +101,8 @@ final class PassStore: ObservableObject {
         var events: [ImportedEvent] = []
         var errors: [String] = []
         do {
-            events += try await PassEventKit.fetchUpcomingEvents()
+            events += try await PassEventKit.fetchUpcomingEvents(
+                onlyTitles: AutoCollect.selectedCalendarTitles)
         } catch {
             errors.append(error.localizedDescription)
         }
@@ -106,13 +111,72 @@ final class PassStore: ObservableObject {
         } catch {
             errors.append(error.localizedDescription)
         }
+        let fresh = PassImport.dedupe(events, against: passes)
         let added = importSchedule(events)
+        await checkOffImportedReminders(fresh)
         if added > 0 {
             lastResultNote = "导入了 \(added) 条日程（未来 14 天），已有的自动跳过。"
         } else if errors.isEmpty {
             lastResultNote = "未来 14 天没有新日程。"
         } else {
             lastError = errors.joined(separator: "\n")
+        }
+    }
+
+    /// Silent twin of importFromSystem for the foreground sync: only runs when
+    /// permission was already granted, so nobody gets a prompt they did not
+    /// ask for, and stays quiet when nothing new arrived.
+    func autoImportFromSystem() async {
+        guard AutoCollect.systemImportEnabled,
+              PassEventKit.eventsAccessGranted() || PassEventKit.remindersAccessGranted()
+        else { return }
+        var events: [ImportedEvent] = []
+        if PassEventKit.eventsAccessGranted() {
+            events += (try? await PassEventKit.fetchUpcomingEvents(
+                onlyTitles: AutoCollect.selectedCalendarTitles)) ?? []
+        }
+        if PassEventKit.remindersAccessGranted() {
+            events += (try? await PassEventKit.fetchUpcomingReminders()) ?? []
+        }
+        guard !events.isEmpty else { return }
+        let fresh = PassImport.dedupe(events, against: passes)
+        let added = importSchedule(events)
+        guard added > 0 else { return }
+        await checkOffImportedReminders(fresh)
+        lastResultNote = "自动收进来 \(added) 条日程，已有的自动跳过。"
+    }
+
+    /// 浮屏 checks the source reminder off once it became a pass.
+    private func checkOffImportedReminders(_ fresh: [ImportedEvent]) async {
+        let ids = fresh.compactMap { event -> String? in
+            guard event.source == "提醒事项", let id = event.sourceID else { return nil }
+            return id
+        }
+        guard !ids.isEmpty else { return }
+        let checked = await PassEventKit.completeReminders(ids: ids)
+        if checked > 0 {
+            lastResultNote = (lastResultNote ?? "") + " 勾掉了 \(checked) 条原提醒。"
+        }
+    }
+
+    /// One place for everything that should happen when the app comes
+    /// forward: silent collect, then the auto-pin channels.
+    func foregroundSync() async {
+        await autoImportFromSystem()
+        let dailyDue = AutoCollect.dailyPinDue()
+        guard AutoCollect.autoPinOnReturnEnabled || dailyDue else { return }
+        guard let pass = AutoCollect.autoPinCandidate(in: self) else { return }
+        pinToLockScreen(pass)
+        if dailyDue { AutoCollect.markDailyPinDone() }
+        lastResultNote = "已把「\(pass.presentation.title)」钉上锁屏。"
+    }
+
+    func pinToLockScreen(_ pass: Pass) {
+        do {
+            try LiveActivityController.start(for: pass)
+            setPinned(true, for: pass)
+        } catch {
+            lastError = error.localizedDescription
         }
     }
 

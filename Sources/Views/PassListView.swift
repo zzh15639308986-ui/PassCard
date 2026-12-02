@@ -12,12 +12,13 @@ struct PassListView: View {
     @State private var showPhotoPicker = false
     @State private var searchText = ""
     @State private var detailItem: PassDetailItem?
+    @State private var pendingClipboard: Data?
 
     var body: some View {
         NavigationStack {
             Group {
                 if store.passes.isEmpty {
-                    EmptyPassesView()
+                    EmptyPassesView { showAddOptions = true }
                 } else if filteredPasses.isEmpty {
                     ContentUnavailableView.search(text: searchText)
                 } else {
@@ -46,7 +47,10 @@ struct PassListView: View {
             .onAppear { consumePendingWork() }
             .onChange(of: scenePhase) { _, phase in
                 // The Shortcuts intent may fire while the app is already open.
-                if phase == .active { consumePendingWork() }
+                if phase == .active {
+                    consumePendingWork()
+                    Task { await store.foregroundSync() }
+                }
             }
             .overlay {
                 if store.isRecognizing {
@@ -89,6 +93,19 @@ struct PassListView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text(store.lastResultNote ?? "")
+        }
+        .confirmationDialog("检测到复制的图片",
+                            isPresented: Binding(get: { pendingClipboard != nil },
+                                                 set: { if !$0 { pendingClipboard = nil } }),
+                            titleVisibility: .visible) {
+            Button("识别这张") {
+                guard let data = pendingClipboard else { return }
+                pendingClipboard = nil
+                Task { await recognize(data) }
+            }
+            Button("忽略", role: .cancel) { pendingClipboard = nil }
+        } message: {
+            Text("剪贴板里有一张新图片，要当成凭证识别吗？")
         }
     }
 
@@ -171,9 +188,12 @@ struct PassListView: View {
         if let text = PendingAppAction.consumeText() {
             Task {
                 if let pass = await store.recognizeText(text) {
-                    pinToLockScreen(pass)
+                    store.pinToLockScreen(pass)
                 }
             }
+        }
+        if pendingClipboard == nil, let data = AutoCollect.freshClipboardImage() {
+            pendingClipboard = data
         }
     }
 
@@ -187,21 +207,12 @@ struct PassListView: View {
         }
     }
 
-    private func pinToLockScreen(_ pass: Pass) {
-        do {
-            try LiveActivityController.start(for: pass)
-            store.setPinned(true, for: pass)
-        } catch {
-            store.lastError = error.localizedDescription
-        }
-    }
-
     /// Shared by camera and photo picker; honors the Back-Tap intent's
     /// "识别后固定到锁屏" parameter.
     private func recognize(_ data: Data) async {
         let wantPin = PendingAppAction.consumeAutoPin()
         guard let pass = await store.recognize(imageData: data) else { return }
-        if wantPin { pinToLockScreen(pass) }
+        if wantPin { store.pinToLockScreen(pass) }
     }    /// One plus button is the whole primary surface; everything else lives in
     /// the overflow menu.
     @ToolbarContentBuilder
@@ -273,14 +284,48 @@ struct PassDetailItem: Identifiable {
 }
 
 struct EmptyPassesView: View {
+    var onAdd: () -> Void
+
     var body: some View {
-        ContentUnavailableView {
-            Label("还没有凭证", systemImage: "ticket")
-        } description: {
-            Text("点右上角的加号，选一张取餐码、车票、机票或电影票的截图。")
-                .multilineTextAlignment(.center)
+        VStack(spacing: 16) {
+            illustration
+            VStack(spacing: 4) {
+                Text("还没有凭证")
+                    .font(.title3.weight(.semibold))
+                Text("点下面的按钮，选一张取餐码、车票、机票或电影票的截图。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            Button {
+                onAdd()
+            } label: {
+                Label("新增凭证", systemImage: "plus")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 10)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
         }
-        .padding()
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Own line art: a phone handing a dashed card to a ticket, no mascot.
+    private var illustration: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "phone")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(.secondary)
+            Image(systemName: "arrow.up.forward")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.teal)
+            Image(systemName: "ticket")
+                .font(.system(size: 40, weight: .light))
+                .foregroundStyle(.teal)
+        }
+        .padding(.vertical, 8)
     }
 }
 

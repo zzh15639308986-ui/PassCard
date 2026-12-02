@@ -6,6 +6,9 @@ struct SettingsView: View {
     @State private var serverText = AppSettings.shared.serverURLString
     @State private var tokenText = AppSettings.shared.serverToken
     @State private var testState: TestState = .idle
+    /// Bumped when the view re-appears (e.g. popping back from the calendar
+    /// picker) so the "只收这些日历" count is not stale.
+    @State private var calendarVersion = 0
 
     private enum TestState {
         case idle
@@ -56,6 +59,17 @@ struct SettingsView: View {
                     statusFooter
                 }
 
+                Section("自动化") {
+                    Toggle("复制的图片提示识别", isOn: clipboardBinding)
+                    Toggle("静默收日历/提醒事项", isOn: systemImportBinding)
+                    Toggle("回到喵卡自动钉上锁屏", isOn: autoPinBinding)
+                    NavigationLink {
+                        CalendarPickerView()
+                    } label: {
+                        LabeledContent("只收这些日历", value: calendarSummary)
+                    }
+                }
+
                 Section("锁屏卡片") {
                     LabeledContent("实时活动") {
                         if LiveActivityController.isSupported {
@@ -85,6 +99,7 @@ struct SettingsView: View {
             }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear { calendarVersion += 1 }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
@@ -96,6 +111,28 @@ struct SettingsView: View {
     private var isTesting: Bool {
         if case .testing = testState { return true }
         return false
+    }
+
+    private var clipboardBinding: Binding<Bool> {
+        Binding(get: { AutoCollect.clipboardEnabled },
+                set: { AutoCollect.clipboardEnabled = $0 })
+    }
+
+    private var systemImportBinding: Binding<Bool> {
+        Binding(get: { AutoCollect.systemImportEnabled },
+                set: { AutoCollect.systemImportEnabled = $0 })
+    }
+
+    private var autoPinBinding: Binding<Bool> {
+        Binding(get: { AutoCollect.autoPinOnReturnEnabled },
+                set: { AutoCollect.autoPinOnReturnEnabled = $0 })
+    }
+
+    private var calendarSummary: String {
+        _ = calendarVersion
+        return AutoCollect.selectedCalendarTitles.isEmpty
+            ? "全部"
+            : "\(AutoCollect.selectedCalendarTitles.count) 个"
     }
 
     @ViewBuilder
@@ -128,5 +165,66 @@ struct SettingsView: View {
                 testState = .failed(error.localizedDescription)
             }
         }
+    }
+}
+
+/// 浮屏's read-only calendar selection: tick which system calendars the
+/// silent import collects from. Empty selection = all calendars.
+@MainActor
+struct CalendarPickerView: View {
+    @State private var titles: [String] = []
+    @State private var selected: Set<String> = Set(AutoCollect.selectedCalendarTitles)
+
+    var body: some View {
+        List {
+            Section {
+                Button {
+                    selected = []
+                    AutoCollect.selectedCalendarTitles = []
+                } label: {
+                    HStack {
+                        Text("全部日历")
+                        Spacer()
+                        if selected.isEmpty {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(Color.accentColor)
+                        }
+                    }
+                }
+            }
+            if titles.isEmpty {
+                Section {
+                    Text("还没拿到日历访问权限。先在「自动化」页点一次「日历与提醒事项 → 立即导一次」，允许完整访问后回来挑。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Section("按日历挑") {
+                    ForEach(titles, id: \.self) { title in
+                        Button {
+                            if selected.contains(title) {
+                                selected.remove(title)
+                            } else {
+                                selected.insert(title)
+                            }
+                            AutoCollect.selectedCalendarTitles = Array(selected)
+                        } label: {
+                            HStack {
+                                Text(title)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if selected.contains(title) {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("只收这些日历")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { titles = PassEventKit.calendarTitles() }
     }
 }

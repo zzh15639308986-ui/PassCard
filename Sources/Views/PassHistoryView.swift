@@ -6,8 +6,12 @@ import UIKit
 @MainActor
 struct PassHistoryView: View {
     @EnvironmentObject private var store: PassStore
+    @EnvironmentObject private var tabs: TabModel
     @State private var displayedMonth: Date
     @State private var selectedDay: Date
+    @State private var searchText = ""
+    @State private var typeFilter: PassType?
+    @State private var calendarCollapsed = false
 
     private let calendar = Calendar.current
 
@@ -27,31 +31,32 @@ struct PassHistoryView: View {
                 card {
                     VStack(spacing: 6) {
                         monthHeader
-                        weekdayHeader
-                        monthGrid
+                        if !calendarCollapsed {
+                            weekdayHeader
+                            monthGrid
+                        }
+                        collapseHandle
                         Text("本月共 \(monthCount) 张票根")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.top, 4)
+                            .padding(.top, 2)
                     }
                 }
                 card {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(dayHeader)
                             .font(.title3.weight(.semibold))
-                        if timelineItems.isEmpty {
-                            Text("这一天没有凭证。")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                        if visibleItems.isEmpty {
+                            emptyDayContent
                         } else {
-                            ForEach(Array(timelineItems.enumerated()), id: \.element.id) { index, item in
+                            ForEach(Array(visibleItems.enumerated()), id: \.element.id) { index, item in
                                 NavigationLink {
                                     PassDetailView(passId: item.pass.id)
                                 } label: {
                                     TimelineRow(item: item,
                                                 isFirst: index == 0,
-                                                isLast: index == timelineItems.count - 1)
+                                                isLast: index == visibleItems.count - 1)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -66,6 +71,88 @@ struct PassHistoryView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("朝夕")
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchText, prompt: "搜索这一天的凭证")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                filterMenu
+            }
+        }
+    }
+
+    /// 浮屏's drag handle under the calendar: collapses the month grid so the
+    /// day rail gets the whole screen.
+    private var collapseHandle: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { calendarCollapsed.toggle() }
+        } label: {
+            VStack(spacing: 3) {
+                Capsule()
+                    .fill(Color.secondary.opacity(0.35))
+                    .frame(width: 36, height: 4)
+                Image(systemName: calendarCollapsed ? "chevron.down" : "chevron.up")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 26)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Filter menu with per-type counts over the displayed month, mirroring
+    /// 浮屏's 所有类型 / 票务·N / 取货·N menu.
+    private var filterMenu: some View {
+        Menu {
+            Button {
+                typeFilter = nil
+            } label: {
+                if typeFilter == nil {
+                    Label("所有类型", systemImage: "checkmark")
+                } else {
+                    Text("所有类型")
+                }
+            }
+            ForEach(monthTypeCounts, id: \.type) { entry in
+                Button {
+                    typeFilter = entry.type
+                } label: {
+                    if typeFilter == entry.type {
+                        Label("\(entry.type.label)·\(entry.count)", systemImage: "checkmark")
+                    } else {
+                        Text("\(entry.type.label)·\(entry.count)")
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: typeFilter == nil
+                  ? "line.3.horizontal.decrease.circle"
+                  : "line.3.horizontal.decrease.circle.fill")
+        }
+    }
+
+    @ViewBuilder
+    private var emptyDayContent: some View {
+        if typeFilter != nil || !searchText.isEmpty {
+            Text("没有符合条件的凭证。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button("清除筛选") {
+                typeFilter = nil
+                searchText = ""
+            }
+            .font(.footnote)
+        } else {
+            Text("这一天没有凭证。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button {
+                tabs.tab = .passes
+            } label: {
+                Label("去加一张凭证", systemImage: "plus")
+                    .font(.footnote.weight(.medium))
+            }
+        }
     }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -225,6 +312,36 @@ struct PassHistoryView: View {
                          label: $0.type.completionVerb)
         }
         return (upcoming + used).sorted { $0.time < $1.time }
+    }
+
+    /// timelineItems after the type filter and the search box — what the day
+    /// card actually renders.
+    private var visibleItems: [TimelineItem] {
+        var items = timelineItems
+        if let typeFilter {
+            items = items.filter { $0.pass.type == typeFilter }
+        }
+        if !searchText.isEmpty {
+            let keep = Set(PassSearch.filter(items.map(\.pass), query: searchText).map(\.id))
+            items = items.filter { keep.contains($0.id) }
+        }
+        return items
+    }
+
+    /// Types present in the displayed month with their counts, for the filter
+    /// menu — a type with zero passes this month is not offered.
+    private var monthTypeCounts: [(type: PassType, count: Int)] {
+        let startOfMonth = calendar.dateInterval(of: .month, for: displayedMonth)?.start ?? displayedMonth
+        var counts: [PassType: Int] = [:]
+        for pass in store.passes {
+            let day = pass.completedAt ?? pass.presentation.countdownEnd
+            guard let day,
+                  calendar.isDate(day, equalTo: startOfMonth, toGranularity: .month) else { continue }
+            counts[pass.type, default: 0] += 1
+        }
+        return counts
+            .map { (type: $0.key, count: $0.value) }
+            .sorted { $0.count > $1.count || ($0.count == $1.count && $0.type.rawValue < $1.type.rawValue) }
     }
 
     private var dayHeader: String {

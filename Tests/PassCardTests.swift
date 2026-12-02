@@ -971,4 +971,48 @@ final class PassIntentsTests: XCTestCase {
         XCTAssertEqual(PendingAppAction.consumeText(), "取件码 8-8-1234")
         XCTAssertNil(PendingAppAction.consumeText())
     }
+
+    @MainActor
+    func testShortcutSummaryLinesMatchPresentation() {
+        let pass = Pass(type: .train, fields: ["train_no": .string("G1234"),
+                                               "from_station": .string("北京南"),
+                                               "to_station": .string("上海虹桥")])
+        let parts = PassShortcutSummary.lines(for: pass)
+        XCTAssertEqual(parts.title, pass.presentation.title)
+        XCTAssertEqual(parts.code, pass.presentation.primary)
+        XCTAssertTrue(parts.summary.contains(parts.title))
+    }
+
+    @MainActor
+    func testDailyPinDueLifecycle() {
+        // Drive UserDefaults directly: the property setters reschedule a real
+        // notification, which has no business firing from a test run.
+        let defaults = UserDefaults.standard
+        let saved = ["dailyPinEnabled", "dailyPinTime", "lastDailyPinDay"]
+            .map { ($0, defaults.object(forKey: $0)) }
+        defer {
+            for (key, value) in saved {
+                if let value { defaults.set(value, forKey: key) }
+                else { defaults.removeObject(forKey: key) }
+            }
+        }
+
+        let calendar = Calendar.current
+        let now = Date()
+        let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: now)!
+        let early = calendar.date(bySettingHour: 5, minute: 0, second: 0, of: now)!
+        defaults.set(calendar.date(bySettingHour: 7, minute: 30, second: 0, of: now)!,
+                     forKey: "dailyPinTime")
+        defaults.removeObject(forKey: "lastDailyPinDay")
+
+        defaults.set(false, forKey: "dailyPinEnabled")
+        XCTAssertFalse(AutoCollect.dailyPinDue(now: noon, calendar: calendar))
+
+        defaults.set(true, forKey: "dailyPinEnabled")
+        XCTAssertTrue(AutoCollect.dailyPinDue(now: noon, calendar: calendar))
+        XCTAssertFalse(AutoCollect.dailyPinDue(now: early, calendar: calendar))
+
+        AutoCollect.markDailyPinDone(now: noon)
+        XCTAssertFalse(AutoCollect.dailyPinDue(now: noon, calendar: calendar))
+    }
 }
