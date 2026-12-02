@@ -51,17 +51,11 @@ struct PassCardLiveActivity: Widget {
                 Image(systemName: context.state.symbolName)
                     .font(.system(size: 14, weight: .semibold))
             } compactTrailing: {
-                if let start = context.state.countdownStart, let end = context.state.countdownEnd {
-                    Text(timerInterval: start...end, countsDown: true, showsHours: true)
-                        .font(.caption2.weight(.semibold).monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                } else {
-                    Text(context.state.primary)
-                        .font(.caption2.weight(.semibold))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
+                // The capsule is persistent; a countdown here stretches it far
+                // enough to crowd out the clock and battery in the status bar.
+                // Keep it minimal — the full countdown is one long-press away
+                // in the expanded view.
+                EmptyView()
             } minimal: {
                 Image(systemName: context.state.symbolName)
                     .font(.system(size: 14, weight: .semibold))
