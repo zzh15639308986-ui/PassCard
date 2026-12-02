@@ -52,15 +52,20 @@ struct PassCardLiveActivity: Widget {
                     .font(.system(size: 14, weight: .semibold))
             } compactTrailing: {
                 if let start = context.state.countdownStart, let end = context.state.countdownEnd {
+                    // 「54:36:12」这种带秒的倒计时比灵动岛的紧凑位宽，系统会
+                    // 把岛拉成整条横幅；限宽缩放后岛保持正常大小。
                     Text(timerInterval: start...end, countsDown: true, showsHours: true)
                         .font(.caption2.weight(.semibold).monospacedDigit())
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.4)
+                        .frame(maxWidth: 62)
                 } else {
                     Text(context.state.primary)
                         .font(.caption2.weight(.semibold))
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: 72)
                 }
             } minimal: {
                 Image(systemName: context.state.symbolName)

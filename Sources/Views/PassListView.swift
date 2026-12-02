@@ -51,7 +51,8 @@ struct PassListView: View {
                             .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
                     }
                     .padding(.trailing, 20)
-                    .padding(.bottom, 12)
+                    // 抬高到胶囊栏上方一段距离，避免和胶囊挤在同一行。
+                    .padding(.bottom, 180)
                 }
             }
             .sheet(item: $detailItem) { item in
