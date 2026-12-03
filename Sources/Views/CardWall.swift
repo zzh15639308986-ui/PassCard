@@ -11,19 +11,6 @@ struct WallCard: Identifiable {
     let code: String
     let sub: String
 
-    /// 真凭证 → 墙卡：取品牌图标与配色，展示标题/主码/次行。
-    /// 未识别类型（没品牌图标、纯占位）不进墙，避免顶部出现灰扑扑的通用卡。
-    init?(_ pass: Pass) {
-        guard pass.type != .unknown else { return nil }
-        let p = pass.presentation
-        guard p.primary != "—" || p.title != "凭证" else { return nil }
-        self.icon = pass.brand?.image
-        self.tint = pass.accentTint
-        self.title = p.title
-        self.code = p.primary
-        self.sub = p.secondary
-    }
-
     init(icon: UIImage?, tint: Color, title: String, code: String, sub: String) {
         self.icon = icon
         self.tint = tint

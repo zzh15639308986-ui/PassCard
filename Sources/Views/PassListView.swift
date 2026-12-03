@@ -19,12 +19,6 @@ struct PassListView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 if !store.passes.isEmpty { searchField }
-                // A：有凭证时，列表顶部常驻一面 3D 浮动卡片墙（真实凭证图标 + 主题色）。
-                if !store.passes.isEmpty && !filteredPasses.isEmpty {
-                    CardWall(cards: wallCards, visibleHeight: 250)
-                        .padding(.horizontal, 14)
-                        .padding(.top, 2)
-                }
                 Group {
                     if store.passes.isEmpty {
                         EmptyPassesView {
@@ -146,12 +140,6 @@ struct PassListView: View {
 
     private var filteredPasses: [Pass] {
         PassSearch.filter(store.activePasses, query: searchText)
-    }
-
-    /// 顶部卡片墙的数据：当前筛选出的真凭证，最少铺到 8 张（不足循环重复）再截到 12 张，
-    /// 兼顾「凭证少也能铺满」和「凭证多不卡顿」。
-    private var wallCards: [WallCard] {
-        filteredPasses.compactMap { WallCard($0) }.padded(to: 8, max: 12)
     }
 
     private var passList: some View {
@@ -451,33 +439,18 @@ struct EmptyPassesView<AddButton: View>: View {
     @ViewBuilder var addButton: () -> AddButton
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .bottom) {
             Color(.systemGroupedBackground)
-            // B：一张凭证都没有时，整屏铺一面平面品牌墙做引导/装饰。
+            // B：没凭证时满屏铺一面平面品牌墙做引导，只留一个「新增凭证」按钮，
+            // 不加标题和说明文字，保持干净。
             CardWall(cards: WallCard.brandSamples(), columns: 2)
-            // 压一层暗色蒙版，保证居中的引导卡片在墙上读得清。
-            Color.black.opacity(0.18)
-            // 标题+说明+按钮收进一个居中毛玻璃卡片，不再散成三块；
-            // 居中偏上，避开底部悬浮的胶囊 tab 栏。
-            VStack(spacing: 14) {
-                Text("还没有凭证")
-                    .font(.title2.weight(.bold))
-                Text("拍张照或从相册选一张取餐码、车票、机票、电影票的截图，喵卡会自动识别成卡片。")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                addButton()
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.large)
-                    .tint(.blue)
-            }
-            .padding(24)
-            .frame(maxWidth: 320)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .padding(.horizontal, 28)
-            .offset(y: -40)
+            // 按钮浮在墙上、居中，底部留足间距避开悬浮胶囊 tab 栏，不被压住。
+            addButton()
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .tint(.blue)
+                .padding(.bottom, 120)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
