@@ -30,9 +30,7 @@ struct PassListView: View {
                         EmptyPassesView {
                             addMenu {
                                 Label("新增凭证", systemImage: "plus")
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 22)
-                                    .padding(.vertical, 10)
+                                    .font(.headline)
                             }
                         }
                     } else if filteredPasses.isEmpty {
@@ -455,30 +453,31 @@ struct EmptyPassesView<AddButton: View>: View {
     var body: some View {
         ZStack {
             Color(.systemGroupedBackground)
-            // B：一张凭证都没有时，整屏铺一面品牌墙做引导/装饰，让用户看到「以后长这样」。
+            // B：一张凭证都没有时，整屏铺一面平面品牌墙做引导/装饰。
             CardWall(cards: WallCard.brandSamples(), columns: 2)
-            // 底部压一层渐变，保证叠在墙上的文字和按钮始终读得清。
-            LinearGradient(colors: [.clear, Color(.systemGroupedBackground).opacity(0.85)],
-                           startPoint: .center, endPoint: .bottom)
-            VStack(spacing: 12) {
-                Spacer(minLength: 0)
+            // 压一层暗色蒙版，保证居中的引导卡片在墙上读得清。
+            Color.black.opacity(0.18)
+            // 标题+说明+按钮收进一个居中毛玻璃卡片，不再散成三块；
+            // 居中偏上，避开底部悬浮的胶囊 tab 栏。
+            VStack(spacing: 14) {
                 Text("还没有凭证")
-                    .font(.title3.weight(.semibold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
-                Text("点下面的按钮，选一张取餐码、车票、机票或电影票的截图。")
+                    .font(.title2.weight(.bold))
+                Text("拍张照或从相册选一张取餐码、车票、机票、电影票的截图，喵卡会自动识别成卡片。")
                     .font(.subheadline)
+                    .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .fixedSize(horizontal: false, vertical: true)
                 addButton()
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
+                    .controlSize(.large)
+                    .tint(.blue)
             }
+            .padding(24)
+            .frame(maxWidth: 320)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             .padding(.horizontal, 28)
-            .padding(.bottom, 40)
+            .offset(y: -40)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
