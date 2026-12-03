@@ -110,11 +110,12 @@ extension Pass {
                 countdownLabel: countdownLabel(for: f.date("pickup_by"), verb: "取餐"))
 
         case .pickupParcel:
+            // 排序：上=品牌(承运商)、中=取件码、下=地点(驿站)。
             return PassPresentation(
-                title: f.text("station") ?? f.text("carrier") ?? "快递",
+                title: f.text("carrier") ?? f.text("station") ?? "快递",
                 primary: f.text("code") ?? "—",
                 secondary: compact([
-                    f.text("carrier"),
+                    f.text("station"),
                     f.date("expires_at").map { "\(PassFormatter.shortDate($0)) 到期" },
                 ]),
                 countdownEnd: futureDate(f.date("expires_at")),

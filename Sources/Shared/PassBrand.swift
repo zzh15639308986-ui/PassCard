@@ -27,7 +27,7 @@ struct PassBrand {
         PassBrand(asset: "brand_fliggy", tint: (0xFF, 0xC9, 0x00), keywords: ["飞猪"]),
         PassBrand(asset: "brand_qunar", tint: (0x29, 0xA9, 0xE1), keywords: ["去哪儿", "qunar"]),
         PassBrand(asset: "brand_meituan", tint: (0xFF, 0xC3, 0x00), keywords: ["美团"]),
-        PassBrand(asset: "brand_eleme", tint: (0xFF, 0x50, 0x00), keywords: ["饿了么", "淘宝闪购"]),
+        PassBrand(asset: "brand_eleme", tint: (0xFF, 0x50, 0x00), keywords: ["淘宝闪购", "饿了么"]),
         PassBrand(asset: "brand_luckin", tint: (0x00, 0x3C, 0x82), keywords: ["瑞幸", "luckin"]),
         PassBrand(asset: "brand_starbucks", tint: (0x00, 0x75, 0x4A), keywords: ["星巴克", "starbucks"]),
         PassBrand(asset: "brand_kfc", tint: (0xE4, 0x00, 0x2B), keywords: ["肯德基", "kfc"]),
@@ -44,7 +44,7 @@ struct PassBrand {
         PassBrand(asset: "brand_didi", tint: (0xFF, 0x7E, 0x28), keywords: ["滴滴"]),
         PassBrand(asset: "brand_amap", tint: (0x00, 0x91, 0xFF), keywords: ["高德"]),
         // 快递
-        PassBrand(asset: "brand_yunda", tint: (0x00, 0x5B, 0xA6), keywords: ["韵达"]),
+        PassBrand(asset: "brand_yunda", tint: (0xF7, 0xC1, 0x00), keywords: ["韵达"]),
         PassBrand(asset: "brand_zto", tint: (0x1B, 0x4F, 0x8B), keywords: ["中通"]),
         PassBrand(asset: "brand_yto", tint: (0x00, 0x53, 0xA0), keywords: ["圆通"]),
         PassBrand(asset: "brand_sto", tint: (0x00, 0x66, 0xB3), keywords: ["申通"]),

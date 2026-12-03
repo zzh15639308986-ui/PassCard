@@ -243,6 +243,13 @@ final class PassCardTests: XCTestCase {
         XCTAssertEqual(presentation.countdownLabel, "取餐")
     }
 
+    func testPickupParcelOrdersBrandCodeThenLocation() throws {
+        let pass = try makePass("pickup_parcel", #"{"code":"2-1-210533","carrier":"韵达快递","station":"牧原宿舍1栋"}"#)
+        XCTAssertEqual(pass.presentation.title, "韵达快递")
+        XCTAssertEqual(pass.presentation.primary, "2-1-210533")
+        XCTAssertEqual(pass.presentation.secondary, "牧原宿舍1栋")
+    }
+
     func testPickupParcelFallsBackToCarrierAsTitle() throws {
         let pass = try makePass("pickup_parcel", #"{"code":"7-2-1006","carrier":"菜鸟驿站"}"#)
         XCTAssertEqual(pass.presentation.title, "菜鸟驿站")
@@ -450,10 +457,12 @@ final class PassCardTests: XCTestCase {
         XCTAssertEqual((1...20).map { $0 }.padded(to: 25, max: 12).count, 12)
     }
 
-    /// 空状态墙（B）拿品牌库真实图标铺面，取不到图的品牌会被跳过，因此必须非空。
+    /// 空状态墙（B）铺满整个品牌库：取不到图的品牌跳过，其余全部进墙，
+    /// 以后往 catalogue 加品牌墙自动就有。
     func testWallBrandSamplesUseRealIcons() {
-        let samples = WallCard.brandSamples(limit: 12)
-        XCTAssertEqual(samples.count, 12)
+        let samples = WallCard.brandSamples()
+        XCTAssertEqual(samples.count, PassBrand.catalogue.count)
+        XCTAssertGreaterThanOrEqual(samples.count, 100)
         XCTAssertTrue(samples.allSatisfy { $0.icon != nil })
         XCTAssertTrue(samples.allSatisfy { !$0.code.isEmpty })
     }
