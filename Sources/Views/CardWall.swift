@@ -64,7 +64,7 @@ struct CardWall: View {
     private let gap: CGFloat = 12
     private let startDate = Date()
 
-    @Environment(\.reduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let rows = makeRows()
