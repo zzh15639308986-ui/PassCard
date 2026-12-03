@@ -126,7 +126,8 @@ private struct WallScrollView: UIViewRepresentable {
         scroll.delegate = context.coordinator
         scroll.contentInsetAdjustmentBehavior = .never
 
-        let host = UIHostingView(rootView: content)
+        let controller = context.coordinator.controller
+        let host = controller.view!
         host.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(host)
         let height = host.heightAnchor.constraint(equalToConstant: 0)
@@ -163,7 +164,8 @@ private struct WallScrollView: UIViewRepresentable {
     final class Coordinator: NSObject, UIScrollViewDelegate {
         let oneCopy: CGFloat
         let pxPerSec: CGFloat
-        weak var host: UIHostingView<GridContent>?
+        let controller: UIHostingController<GridContent>
+        weak var host: UIView?
         var heightConstraint: NSLayoutConstraint?
         var link: CADisplayLink?
         var parentHeight: CGFloat = 0
@@ -174,6 +176,7 @@ private struct WallScrollView: UIViewRepresentable {
         init(_ parent: WallScrollView) {
             self.oneCopy = parent.oneCopyHeight
             self.pxPerSec = parent.pxPerSec
+            self.controller = UIHostingController(rootView: parent.content)
         }
 
         func refreshContent(in scroll: UIScrollView) {
