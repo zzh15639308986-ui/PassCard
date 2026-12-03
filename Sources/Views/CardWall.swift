@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import QuartzCore
 
 /// 卡片墙里的单张条目：真实品牌图标 + 品牌名 + 主题色。
 /// 空状态铺一面墙，传达「你的票以后长这样」。
@@ -14,19 +15,9 @@ struct WallCard: Identifiable {
     init(icon: UIImage?, tint: Color, title: String, code: String, sub: String) {
         self.icon = icon
         self.tint = tint
-        self.title = title
         self.code = code
+        self.title = title
         self.sub = sub
-    }
-}
-
-extension Array {
-    /// 循环重复到至少 minCount 个再截到 maxCount：凭证少时墙也能铺满、漂得动。
-    func padded(to minCount: Int, max maxCount: Int) -> [Element] {
-        guard !isEmpty else { return [] }
-        var out: [Element] = []
-        while out.count < minCount { out.append(contentsOf: self) }
-        return Array(out.prefix(maxCount))
     }
 }
 
@@ -41,17 +32,18 @@ extension WallCard {
     }
 }
 
-/// 浅色底、一行一张、自动向上漂移的品牌墙。两份行堆叠，整墙平移一份高度后
-/// 无缝接上，所以看起来永远在漂。reduceMotion 时退回静态、不漂。
-/// 漂移位移只跟系统绝对时间挂钩，切后台再回来 / 重新进入都接在当前相位，
-/// 不会跳回顶部、也不会卡顿重置。
+/// 可手动拖动、也能自己向上漂的品牌墙：一行两个、圆角彩色渐变卡、浅色底。
+/// 用真正的 ScrollView，所以「拉动」有原生惯性和手感；松手后自动漂移从你停在
+/// 的位置**无缝接着滚**（漂移只在空闲时推进，拖动/减速时暂停），不跳回顶部。
+/// 内容是两份堆叠，滚过一份高度就无感减一份，循环不断。reduceMotion 时不自动漂，
+/// 但仍然可以手拖。
 struct CardWall: View {
     let cards: [WallCard]
-    var columns = 1
+    var columns = 2
     var visibleHeight: CGFloat?
 
     private let cardHeight: CGFloat = 104
-    private let gap: CGFloat = 14
+    private let gap: CGFloat = 12
     private let pxPerSec: CGFloat = 18
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -60,51 +52,17 @@ struct CardWall: View {
         let rows = makeRows()
         let doubled = rows + rows
         GeometryReader { geo in
-            let rowStride = cardHeight + gap
-            let oneCopyHeight = CGFloat(max(rows.count, 1)) * rowStride
-            let cardWidth = max((geo.size.width - gap * CGFloat(max(columns - 1, 0))) / CGFloat(columns), 1)
-            ZStack(alignment: .top) {
-                Color.clear
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0,
-                                        paused: reduceMotion || rows.isEmpty)) { context in
-                    let offset = driftOffset(now: context.date, oneCopyHeight: oneCopyHeight)
-                    VStack(spacing: gap) {
-                        ForEach(0..<doubled.count, id: \.self) { r in
-                            HStack(spacing: gap) {
-                                ForEach(Array(doubled[r].enumerated()), id: \.offset) { _, card in
-                                    MiniWallCard(card: card, width: cardWidth, height: cardHeight)
-                                }
-                            }
-                        }
-                    }
-                    .offset(y: offset)
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-            .clipped()
+            let cardWidth = max((geo.size.width - gap * CGFloat(max(columns - 1, 0))) / CGFloat(max(columns, 1)), 1)
+            WallScrollView(
+                content: GridContent(rows: doubled, cardWidth: cardWidth, cardHeight: cardHeight, gap: gap),
+                oneCopyHeight: CGFloat(max(rows.count, 1)) * (cardHeight + gap),
+                autoScroll: !reduceMotion,
+                pxPerSec: pxPerSec
+            )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(height: visibleHeight)
         .mask(edgeFade)
-    }
-
-    /// 漂移位移：固定像素速度（慢，防头晕），用绝对时钟取模，视图重建也连续。
-    private func driftOffset(now: Date, oneCopyHeight: CGFloat) -> CGFloat {
-        guard !reduceMotion, oneCopyHeight > 0 else { return 0 }
-        let cycle = Double(oneCopyHeight) / Double(pxPerSec)
-        guard cycle > 0 else { return 0 }
-        let frac = (now.timeIntervalSinceReferenceDate / cycle).truncatingRemainder(dividingBy: 1)
-        return -CGFloat(frac) * oneCopyHeight
-    }
-
-    /// 上下渐隐遮罩，卡片飘出边界时软消失而不是被硬切。
-    private var edgeFade: some View {
-        LinearGradient(stops: [
-            .init(color: .clear, location: 0.0),
-            .init(color: .black, location: 0.16),
-            .init(color: .black, location: 0.82),
-            .init(color: .clear, location: 1.0),
-        ], startPoint: .top, endPoint: .bottom)
     }
 
     private func makeRows() -> [[WallCard]] {
@@ -118,30 +76,161 @@ struct CardWall: View {
         }
         return rows
     }
+
+    /// 上下渐隐遮罩，卡片飘出边界时软消失而不是被硬切。顶部带留得更长（0.32），
+    /// 让墙顶到标题下时第一排卡片柔和淡入，和「凭证」标题之间没有硬边。
+    private var edgeFade: some View {
+        LinearGradient(stops: [
+            .init(color: .clear, location: 0.0),
+            .init(color: .black, location: 0.32),
+            .init(color: .black, location: 0.82),
+            .init(color: .clear, location: 1.0),
+        ], startPoint: .top, endPoint: .bottom)
+    }
 }
 
-/// 墙里的一张：一行一张长方形，品牌色渐变底、直角无圆角，图标（白底方块）在左，
-/// 品牌名在右。浅色墙面上用彩色卡，图标 48、名字 22pt。
+/// 墙里的网格（两份行），交给 ScrollView 滚动。
+private struct GridContent: View {
+    let rows: [[WallCard]]
+    let cardWidth: CGFloat
+    let cardHeight: CGFloat
+    let gap: CGFloat
+
+    var body: some View {
+        VStack(spacing: gap) {
+            ForEach(0..<max(rows.count, 1), id: \.self) { r in
+                if r < rows.count {
+                    HStack(spacing: gap) {
+                        ForEach(Array(rows[r].enumerated()), id: \.offset) { _, card in
+                            MiniWallCard(card: card, width: cardWidth, height: cardHeight)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 真实 UIScrollView + CADisplayLink：拖动交给系统，空闲时按固定像素速度推进
+/// contentOffset，滚过一份高度就减一份循环。拖动/减速时只停推进、不跳位，松手即无缝续滚。
+private struct WallScrollView: UIViewRepresentable {
+    let content: GridContent
+    let oneCopyHeight: CGFloat
+    let autoScroll: Bool
+    let pxPerSec: CGFloat
+
+    func makeUIView(context: Context) -> UIScrollView {
+        let scroll = UIScrollView()
+        scroll.showsVerticalScrollIndicator = false
+        scroll.alwaysBounceVertical = true
+        scroll.delegate = context.coordinator
+        scroll.contentInsetAdjustmentBehavior = .never
+
+        let host = UIHostingView(rootView: content)
+        host.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(host)
+        let height = host.heightAnchor.constraint(equalToConstant: 0)
+        NSLayoutConstraint.activate([
+            host.topAnchor.constraint(equalTo: scroll.topAnchor),
+            host.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+            host.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+            height,
+        ])
+        context.coordinator.host = host
+        context.coordinator.heightConstraint = height
+
+        if autoScroll {
+            let link = CADisplayLink(target: context.coordinator, selector: #selector(Coordinator.tick))
+            link.add(to: .main, forMode: .common)
+            context.coordinator.link = link
+        }
+        return scroll
+    }
+
+    func updateUIView(_ uiView: UIScrollView, context: Context) {
+        context.coordinator.parentHeight = uiView.frame.height
+        context.coordinator.refreshContent(in: uiView)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    /// 视图移除时停掉 CADisplayLink，否则它强引用 Coordinator 造成泄漏并继续后台空跑。
+    static func dismantleUIView(_ uiView: UIScrollView, coordinator: Coordinator) {
+        coordinator.link?.invalidate()
+        coordinator.link = nil
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        let oneCopy: CGFloat
+        let pxPerSec: CGFloat
+        weak var host: UIHostingView<GridContent>?
+        var heightConstraint: NSLayoutConstraint?
+        var link: CADisplayLink?
+        var parentHeight: CGFloat = 0
+        var contentHeight: CGFloat = 0
+        var isBusy = false
+        private var last: CFTimeInterval = 0
+
+        init(_ parent: WallScrollView) {
+            self.oneCopy = parent.oneCopyHeight
+            self.pxPerSec = parent.pxPerSec
+        }
+
+        func refreshContent(in scroll: UIScrollView) {
+            guard let host = host else { return }
+            let h = host.fittingSize.height
+            guard h > 0, h != contentHeight else { return }
+            contentHeight = h
+            heightConstraint?.constant = h
+            scroll.contentSize = CGSize(width: scroll.frame.width, height: h)
+            scroll.layoutIfNeeded()
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { isBusy = true }
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            if !decelerate { isBusy = false }
+        }
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { isBusy = false }
+
+        @objc func tick() {
+            guard let scroll = host?.superview as? UIScrollView, oneCopy > 0, !isBusy else {
+                last = 0
+                return
+            }
+            if contentHeight == 0 { refreshContent(in: scroll) }
+            let now = CACurrentMediaTime()
+            let dt = last == 0 ? 0 : min(now - last, 0.05)
+            last = now
+            var y = scroll.contentOffset.y + pxPerSec * CGFloat(dt)
+            if y >= oneCopy { y -= oneCopy }
+            if y < 0 { y += oneCopy }
+            scroll.contentOffset.y = y
+        }
+    }
+}
+
+/// 墙里的一张卡：品牌图标（白底圆角）在上，品牌名大字在下，圆角彩色渐变底。
 struct MiniWallCard: View {
     let card: WallCard
     let width: CGFloat
     let height: CGFloat
 
     var body: some View {
-        HStack(spacing: 18) {
+        VStack(alignment: .leading, spacing: 4) {
             icon
             Text(card.code)
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 19, weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+                .padding(.top, 2)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 20)
-        .frame(width: width, height: height, alignment: .leading)
+        .padding(10)
+        .frame(width: width, height: height, alignment: .topLeading)
         .background(cardBackground)
-        .shadow(color: .black.opacity(0.18), radius: 6, y: 4)
+        .foregroundStyle(.white)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.35), radius: 8, y: 6)
     }
 
     @ViewBuilder
@@ -149,23 +238,23 @@ struct MiniWallCard: View {
         if let icon = card.icon {
             Image(uiImage: icon)
                 .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: 48, height: 48)
-                .background(Color.white)
-                .clipped()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 22, height: 22)
+                .padding(2)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         } else {
             Image(systemName: "ticket.fill")
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 48, height: 48)
-                .background(card.tint.opacity(0.6))
+                .frame(width: 24, height: 24)
+                .background(Color.white.opacity(0.25), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
     }
 
     private var cardBackground: some View {
         ZStack {
             card.tint
-            LinearGradient(colors: [.white.opacity(0.12), .black.opacity(0.42)],
+            LinearGradient(colors: [.white.opacity(0.12), .black.opacity(0.5)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }

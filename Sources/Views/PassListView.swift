@@ -37,6 +37,9 @@ struct PassListView: View {
                 }
             }
             .navigationTitle("凭证")
+            // 空状态时导航栏透明：去掉标题栏材质和分隔线，让「凭证」浮在和墙相同的浅色底上，
+            // 墙顶到标题下形成渐变衔接；有凭证后恢复默认标题栏。
+            .toolbarBackground(store.passes.isEmpty ? .hidden : .automatic, for: .navigationBar)
             .overlay(alignment: .bottomTrailing) {
                 // 浮屏的形态：有凭证之后右下角出现蓝色圆形加号。
                 if !store.passes.isEmpty && !store.isRecognizing {
@@ -441,9 +444,9 @@ struct EmptyPassesView<AddButton: View>: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             Color(uiColor: .systemGroupedBackground)
-            // B：没凭证时满屏铺一面浅色品牌墙做引导，一行一张彩色直角卡，只留一个
-            // 「新增凭证」按钮，不加标题和说明文字，保持干净。
-            CardWall(cards: WallCard.brandSamples(), columns: 1)
+            // B：没凭证时满屏铺一面浅色品牌墙做引导，一行两个圆角彩色卡，能手动拖动、
+            // 松手后自动漂移从当前位置无缝续滚；只留一个「新增凭证」按钮，不加标题说明。
+            CardWall(cards: WallCard.brandSamples(), columns: 2)
             // 按钮浮在墙上、居中，底部留足间距避开悬浮胶囊 tab 栏，不被压住。
             addButton()
                 .buttonStyle(.borderedProminent)
@@ -453,6 +456,8 @@ struct EmptyPassesView<AddButton: View>: View {
                 .padding(.bottom, 120)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // 墙顶到导航栏底下，配合透明标题栏，让「凭证」和墙之间是渐变而不是硬边。
+        .ignoresSafeArea(.container, edges: .top)
     }
 }
 

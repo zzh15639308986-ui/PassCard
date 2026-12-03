@@ -449,14 +449,6 @@ final class PassCardTests: XCTestCase {
 
     // MARK: - Card Wall
 
-    /// padded 把不足 minCount 的数组循环补满再截到 maxCount，保证墙铺得下、漂得动。
-    func testWallArrayPadsByCyclingThenTruncates() {
-        XCTAssertEqual([Int]().padded(to: 8, max: 12), [])
-        XCTAssertEqual([1, 2].padded(to: 8, max: 12), [1, 2, 1, 2, 1, 2, 1, 2])
-        XCTAssertEqual([1, 2, 3].padded(to: 2, max: 10), [1, 2, 3])
-        XCTAssertEqual((1...20).map { $0 }.padded(to: 25, max: 12).count, 12)
-    }
-
     /// 空状态墙（B）铺满整个品牌库：取不到图的品牌跳过，其余全部进墙，
     /// 以后往 catalogue 加品牌墙自动就有。
     func testWallBrandSamplesUseRealIcons() {
