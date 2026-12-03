@@ -96,16 +96,16 @@ struct CardWall: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(height: visibleHeight)
-        .rotation3DEffect(.degrees(reduceMotion ? 0 : 20), axis: (x: 1, y: 0, z: 0), anchor: .center)
-        .rotation3DEffect(.degrees(reduceMotion ? 0 : -9), axis: (x: 0, y: 0, z: 1), anchor: .center)
         .mask(edgeFade)
     }
 
-    /// 漂移位移：一份高度均摊到约 2.2 秒/行，循环到整份后归零，两份堆叠正好接上。
+    /// 漂移位移：固定像素速度（慢，防头晕），一份高度循环到顶后归零，两份堆叠无缝接上。
     private func driftOffset(elapsed: TimeInterval, rows: Int, oneCopyHeight: CGFloat) -> CGFloat {
-        guard !reduceMotion, rows > 0 else { return 0 }
-        let duration = Double(rows) * 2.2
-        let frac = duration > 0 ? elapsed.truncatingRemainder(dividingBy: duration) / duration : 0
+        guard !reduceMotion, rows > 0, oneCopyHeight > 0 else { return 0 }
+        let pxPerSec: CGFloat = 18
+        let cycle = Double(oneCopyHeight) / Double(pxPerSec)
+        guard cycle > 0 else { return 0 }
+        let frac = elapsed.truncatingRemainder(dividingBy: cycle) / cycle
         return -CGFloat(frac) * oneCopyHeight
     }
 
