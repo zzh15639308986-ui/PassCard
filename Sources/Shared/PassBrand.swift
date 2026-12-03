@@ -43,6 +43,51 @@ struct PassBrand {
         PassBrand(asset: "brand_jd", tint: (0xE1, 0x25, 0x1B), keywords: ["京东"]),
         PassBrand(asset: "brand_didi", tint: (0xFF, 0x7E, 0x28), keywords: ["滴滴"]),
         PassBrand(asset: "brand_amap", tint: (0x00, 0x91, 0xFF), keywords: ["高德"]),
+        // 快递
+        PassBrand(asset: "brand_yunda", tint: (0x00, 0x5B, 0xA6), keywords: ["韵达"]),
+        PassBrand(asset: "brand_zto", tint: (0x1B, 0x4F, 0x8B), keywords: ["中通"]),
+        PassBrand(asset: "brand_yto", tint: (0x00, 0x53, 0xA0), keywords: ["圆通"]),
+        PassBrand(asset: "brand_sto", tint: (0x00, 0x66, 0xB3), keywords: ["申通"]),
+        PassBrand(asset: "brand_emscn", tint: (0x00, 0x84, 0x3D), keywords: ["邮政", "ems"]),
+        PassBrand(asset: "brand_deppon", tint: (0x00, 0x5A, 0xAA), keywords: ["德邦"]),
+        // 茶饮咖啡
+        PassBrand(asset: "brand_chagee", tint: (0x00, 0x3A, 0x70), keywords: ["霸王茶姬", "茶姬"]),
+        PassBrand(asset: "brand_cotti", tint: (0x00, 0x57, 0xB8), keywords: ["库迪", "cotti"]),
+        PassBrand(asset: "brand_xingyunka", tint: (0x00, 0x84, 0x3D), keywords: ["幸运咖"]),
+        // 连锁餐饮
+        PassBrand(asset: "brand_pizzahut", tint: (0xE3, 0x1E, 0x2B), keywords: ["必胜客", "pizza hut"]),
+        PassBrand(asset: "brand_burgerking", tint: (0xD6, 0x23, 0x1E), keywords: ["汉堡王", "burger king"]),
+        PassBrand(asset: "brand_dicos", tint: (0x00, 0x53, 0xA0), keywords: ["德克士"]),
+        PassBrand(asset: "brand_haidilao", tint: (0xC8, 0x10, 0x2E), keywords: ["海底捞"]),
+        // 购物
+        PassBrand(asset: "brand_taobao", tint: (0xFF, 0x50, 0x00), keywords: ["淘宝"]),
+        PassBrand(asset: "brand_tmall", tint: (0xE4, 0x00, 0x2B), keywords: ["天猫"]),
+        PassBrand(asset: "brand_pdd", tint: (0xE0, 0x2E, 0x2E), keywords: ["拼多多"]),
+        PassBrand(asset: "brand_vipshop", tint: (0xE4, 0x1E, 0x5A), keywords: ["唯品会", "唯品"]),
+        PassBrand(asset: "brand_dewu", tint: (0x1A, 0x1A, 0x1A), keywords: ["得物"]),
+        PassBrand(asset: "brand_xianyu", tint: (0xFF, 0xC3, 0x00), keywords: ["闲鱼"]),
+        PassBrand(asset: "brand_suning", tint: (0xF7, 0xB5, 0x00), keywords: ["苏宁"]),
+        // 生鲜商超
+        PassBrand(asset: "brand_hema", tint: (0x00, 0x9E, 0xE0), keywords: ["盒马"]),
+        PassBrand(asset: "brand_sams", tint: (0x00, 0x67, 0xB0), keywords: ["山姆"]),
+        PassBrand(asset: "brand_yonghui", tint: (0xE4, 0x00, 0x2B), keywords: ["永辉"]),
+        PassBrand(asset: "brand_dingdong", tint: (0x00, 0xB2, 0x52), keywords: ["叮咚"]),
+        // 便利店
+        PassBrand(asset: "brand_familymart", tint: (0x00, 0x9A, 0x4D), keywords: ["全家便利店", "familymart"]),
+        PassBrand(asset: "brand_bianlifeng", tint: (0x00, 0xB0, 0x50), keywords: ["便利蜂"]),
+        // 出行补充
+        PassBrand(asset: "brand_hellobike", tint: (0x00, 0xC1, 0x9E), keywords: ["哈啰"]),
+        PassBrand(asset: "brand_caocao", tint: (0x00, 0x9E, 0x60), keywords: ["曹操"]),
+        PassBrand(asset: "brand_huaxiaozhu", tint: (0xFF, 0x6B, 0x6B), keywords: ["花小猪"]),
+        // 视频会员
+        PassBrand(asset: "brand_iqiyi", tint: (0x00, 0xC3, 0x6B), keywords: ["爱奇艺"]),
+        PassBrand(asset: "brand_tencentvideo", tint: (0x00, 0x6E, 0xE6), keywords: ["腾讯视频"]),
+        PassBrand(asset: "brand_youku", tint: (0x1A, 0x8F, 0xFF), keywords: ["优酷"]),
+        PassBrand(asset: "brand_mgtv", tint: (0xFF, 0x7A, 0x00), keywords: ["芒果"]),
+        PassBrand(asset: "brand_bilibili", tint: (0xFB, 0x72, 0x99), keywords: ["b站", "哔哩哔哩", "bilibili"]),
+        // 加油充电
+        PassBrand(asset: "brand_tuanyou", tint: (0xFF, 0x8A, 0x00), keywords: ["团油"]),
+        PassBrand(asset: "brand_xiaoju", tint: (0xFF, 0x7E, 0x28), keywords: ["小桔充电"]),
     ]
 
     static func match(_ text: String?) -> PassBrand? {
