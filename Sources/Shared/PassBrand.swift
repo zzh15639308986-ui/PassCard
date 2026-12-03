@@ -88,6 +88,22 @@ struct PassBrand {
         // 加油充电
         PassBrand(asset: "brand_tuanyou", tint: (0xFF, 0x8A, 0x00), keywords: ["团油"]),
         PassBrand(asset: "brand_xiaoju", tint: (0xFF, 0x7E, 0x28), keywords: ["小桔充电"]),
+        // 用户提供的品牌 logo（iTunes 抓不到，200×200 等比居中白底）
+        PassBrand(asset: "brand_jt", tint: (0xC8, 0x10, 0x2E), keywords: ["极兔"]),
+        PassBrand(asset: "brand_naixue", tint: (0x2E, 0x7D, 0x32), keywords: ["奈雪"]),
+        PassBrand(asset: "brand_guming", tint: (0x00, 0x6B, 0x3F), keywords: ["古茗"]),
+        PassBrand(asset: "brand_chabaidao", tint: (0x1E, 0x88, 0xE5), keywords: ["茶百道"]),
+        PassBrand(asset: "brand_hushang", tint: (0xF0, 0x7A, 0x00), keywords: ["沪上阿姨", "沪上"]),
+        PassBrand(asset: "brand_shuyi", tint: (0xE4, 0x00, 0x2B), keywords: ["书亦"]),
+        PassBrand(asset: "brand_yidiandian", tint: (0x2E, 0x9E, 0x4F), keywords: ["一点点", "1点点", "點點"]),
+        PassBrand(asset: "brand_yihetang", tint: (0x2E, 0x7D, 0x32), keywords: ["益禾"]),
+        PassBrand(asset: "brand_coco", tint: (0xF0, 0x7A, 0x00), keywords: ["coco", "都可"]),
+        PassBrand(asset: "brand_manner", tint: (0x14, 0x14, 0x14), keywords: ["manner"]),
+        PassBrand(asset: "brand_tastien", tint: (0xE4, 0x00, 0x2B), keywords: ["塔斯汀"]),
+        PassBrand(asset: "brand_laoxiangji", tint: (0x6A, 0xA8, 0x2C), keywords: ["老乡鸡"]),
+        PassBrand(asset: "brand_lawson", tint: (0x00, 0x66, 0xB3), keywords: ["罗森"]),
+        PassBrand(asset: "brand_seven11", tint: (0x00, 0x7D, 0xC0), keywords: ["7-11", "711", "7-eleven"]),
+        PassBrand(asset: "brand_wallace", tint: (0xE4, 0x00, 0x2B), keywords: ["华莱士"]),
     ]
 
     static func match(_ text: String?) -> PassBrand? {

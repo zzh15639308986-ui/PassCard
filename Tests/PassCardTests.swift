@@ -367,6 +367,11 @@ final class PassCardTests: XCTestCase {
         // 淘宝闪购仍优先归饿了么（eleme 在库里排在淘宝前面）。
         XCTAssertEqual(PassBrand.match("淘宝闪购")?.asset, "brand_eleme")
         XCTAssertEqual(PassBrand.match("淘宝订单")?.asset, "brand_taobao")
+        // 用户补的 logo 品牌。
+        XCTAssertEqual(PassBrand.match("极兔速递")?.asset, "brand_jt")
+        XCTAssertEqual(PassBrand.match("1點點")?.asset, "brand_yidiandian")
+        XCTAssertEqual(PassBrand.match("罗森便利店")?.asset, "brand_lawson")
+        XCTAssertEqual(PassBrand.match("华莱士")?.asset, "brand_wallace")
     }
 
     func testPassUsesBrandTintAndContentStateCarriesBrand() throws {
@@ -413,7 +418,7 @@ final class PassCardTests: XCTestCase {
 
     // 品牌图是散装 jpg 拷进 bundle 根目录，遍历整个品牌库实证每张都取得到（app 与 widget 各自 bundle 根都有同一批文件）。
     func testBrandImagesActuallyLoadFromBundle() throws {
-        XCTAssertGreaterThanOrEqual(PassBrand.catalogue.count, 60)
+        XCTAssertGreaterThanOrEqual(PassBrand.catalogue.count, 75)
         for brand in PassBrand.catalogue {
             XCTAssertNotNil(Bundle.main.url(forResource: brand.asset, withExtension: "jpg"),
                             "\(brand.asset).jpg 未打进 bundle 根目录")
