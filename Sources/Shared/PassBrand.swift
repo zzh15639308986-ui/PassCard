@@ -104,6 +104,22 @@ struct PassBrand {
         PassBrand(asset: "brand_lawson", tint: (0x00, 0x66, 0xB3), keywords: ["罗森"]),
         PassBrand(asset: "brand_seven11", tint: (0x00, 0x7D, 0xC0), keywords: ["7-11", "711", "7-eleven"]),
         PassBrand(asset: "brand_wallace", tint: (0xE4, 0x00, 0x2B), keywords: ["华莱士"]),
+        // Round 22: iTunes 官方图标补入（酒店/电商/支付/出行）
+        PassBrand(asset: "brand_alipay", tint: (0x16, 0x77, 0xFF), keywords: ["支付宝", "alipay"]),
+        PassBrand(asset: "brand_douyin", tint: (0xFE, 0x2C, 0x55), keywords: ["抖音", "douyin"]),
+        PassBrand(asset: "brand_dianping", tint: (0xFF, 0x6A, 0x00), keywords: ["大众点评", "点评"]),
+        PassBrand(asset: "brand_huazhu", tint: (0x1E, 0x50, 0xA2), keywords: ["华住", "汉庭", "全季", "桔子酒店", "海友"]),
+        PassBrand(asset: "brand_yaduo", tint: (0x6D, 0x4C, 0x41), keywords: ["亚朵"]),
+        PassBrand(asset: "brand_rujia", tint: (0xF5, 0x82, 0x20), keywords: ["如家", "首旅"]),
+        PassBrand(asset: "brand_jinjiang", tint: (0x00, 0x3D, 0xA5), keywords: ["锦江", "麗枫", "丽枫", "维也纳酒店"]),
+        PassBrand(asset: "brand_rtart", tint: (0x13, 0xB0, 0x4A), keywords: ["大润发", "rt-mart"]),
+        PassBrand(asset: "brand_wumart", tint: (0xE4, 0x00, 0x2B), keywords: ["物美", "多点"]),
+        PassBrand(asset: "brand_walmart", tint: (0x00, 0x71, 0xCE), keywords: ["沃尔玛", "walmart"]),
+        PassBrand(asset: "brand_costco", tint: (0x00, 0x5D, 0xAA), keywords: ["开市客", "costco"]),
+        PassBrand(asset: "brand_hongqi", tint: (0xD8, 0x1E, 0x06), keywords: ["红旗连锁", "红旗便利"]),
+        PassBrand(asset: "brand_migu", tint: (0x00, 0x9F, 0xE3), keywords: ["咪咕"]),
+        PassBrand(asset: "brand_t3", tint: (0x00, 0x57, 0xFF), keywords: ["t3出行", "T3出行"]),
+        PassBrand(asset: "brand_ruqi", tint: (0x00, 0xB5, 0x78), keywords: ["如祺"]),
     ]
 
     static func match(_ text: String?) -> PassBrand? {
