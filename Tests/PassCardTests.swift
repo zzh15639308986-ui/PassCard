@@ -400,6 +400,15 @@ final class PassCardTests: XCTestCase {
         XCTAssertNil(PassBrand.byAsset(""))
     }
 
+    // 品牌图是散装 jpg 拷进 bundle 根目录，实证真能取到（app 与 widget 各自 bundle 根都有同一批文件）。
+    func testBrandImagesActuallyLoadFromBundle() throws {
+        for asset in ["brand_mixue", "brand_12306", "brand_starbucks"] {
+            XCTAssertNotNil(Bundle.main.url(forResource: asset, withExtension: "jpg"),
+                            "\(asset).jpg 未打进 bundle 根目录")
+            XCTAssertNotNil(PassBrand.byAsset(asset)?.image, "\(asset) 取不到图")
+        }
+    }
+
     // MARK: - Persistence
 
     func testPassCodableRoundTrip() throws {

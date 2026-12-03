@@ -60,7 +60,15 @@ struct PassBrand {
         return catalogue.first { $0.asset == asset }
     }
 
-    var image: UIImage? { UIImage(named: asset) }
+    /// 品牌图标是 XcodeGen 拷进 bundle 根目录的散装 jpg（不在 xcassets 里），
+    /// 单靠 UIImage(named:) 在 widget 扩展进程里取不到，导致明明匹配上品牌却回落到通用符号。
+    /// 先按名试，取不到就按 bundle 根目录的真实文件路径兜底加载。
+    var image: UIImage? {
+        if let image = UIImage(named: asset) { return image }
+        if let url = Bundle.main.url(forResource: asset, withExtension: "jpg"),
+           let image = UIImage(contentsOfFile: url.path) { return image }
+        return nil
+    }
 
     /// 火车票在没有其它平台署名时的默认图标。
     static let trainDefault: PassBrand? = catalogue.first { $0.asset == "brand_12306" }
