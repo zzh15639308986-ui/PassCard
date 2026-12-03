@@ -19,6 +19,12 @@ struct PassListView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 if !store.passes.isEmpty { searchField }
+                // A：有凭证时，列表顶部常驻一面 3D 浮动卡片墙（真实凭证图标 + 主题色）。
+                if !store.passes.isEmpty && !filteredPasses.isEmpty {
+                    CardWall(cards: wallCards, visibleHeight: 250)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 2)
+                }
                 Group {
                     if store.passes.isEmpty {
                         EmptyPassesView {
@@ -51,8 +57,8 @@ struct PassListView: View {
                             .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
                     }
                     .padding(.trailing, 20)
-                    // 抬高到胶囊栏上方一段距离，避免和胶囊挤在同一行。
-                    .padding(.bottom, 130)
+                    // 抬高到胶囊栏上方一段距离，避免和胶囊挤在同一行。再往下挪 50（130→80）。
+                    .padding(.bottom, 80)
                 }
             }
             .sheet(item: $detailItem) { item in
@@ -142,6 +148,12 @@ struct PassListView: View {
 
     private var filteredPasses: [Pass] {
         PassSearch.filter(store.activePasses, query: searchText)
+    }
+
+    /// 顶部卡片墙的数据：当前筛选出的真凭证，最少铺到 8 张（不足循环重复）再截到 12 张，
+    /// 兼顾「凭证少也能铺满」和「凭证多不卡顿」。
+    private var wallCards: [WallCard] {
+        filteredPasses.compactMap { WallCard($0) }.padded(to: 8, max: 12)
     }
 
     private var passList: some View {
@@ -441,38 +453,34 @@ struct EmptyPassesView<AddButton: View>: View {
     @ViewBuilder var addButton: () -> AddButton
 
     var body: some View {
-        VStack(spacing: 16) {
-            illustration
-            VStack(spacing: 4) {
+        ZStack {
+            Color(.systemGroupedBackground)
+            // B：一张凭证都没有时，整屏铺一面品牌墙做引导/装饰，让用户看到「以后长这样」。
+            CardWall(cards: WallCard.brandSamples(), columns: 2)
+            // 底部压一层渐变，保证叠在墙上的文字和按钮始终读得清。
+            LinearGradient(colors: [.clear, Color(.systemGroupedBackground).opacity(0.85)],
+                           startPoint: .center, endPoint: .bottom)
+            VStack(spacing: 12) {
+                Spacer(minLength: 0)
                 Text("还没有凭证")
                     .font(.title3.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: Capsule())
                 Text("点下面的按钮，选一张取餐码、车票、机票或电影票的截图。")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                addButton()
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
             }
-            addButton()
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
+            .padding(.horizontal, 28)
+            .padding(.bottom, 40)
         }
-        .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// Own line art: a phone handing a dashed card to a ticket, no mascot.
-    private var illustration: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "phone")
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(.secondary)
-            Image(systemName: "arrow.up.forward")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.teal)
-            Image(systemName: "ticket")
-                .font(.system(size: 40, weight: .light))
-                .foregroundStyle(.teal)
-        }
-        .padding(.vertical, 8)
     }
 }
 

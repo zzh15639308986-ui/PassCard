@@ -440,6 +440,39 @@ final class PassCardTests: XCTestCase {
         }
     }
 
+    // MARK: - Card Wall
+
+    /// padded 把不足 minCount 的数组循环补满再截到 maxCount，保证墙铺得下、漂得动。
+    func testWallArrayPadsByCyclingThenTruncates() {
+        XCTAssertEqual([Int]().padded(to: 8, max: 12), [])
+        XCTAssertEqual([1, 2].padded(to: 8, max: 12), [1, 2, 1, 2, 1, 2, 1, 2])
+        XCTAssertEqual([1, 2, 3].padded(to: 2, max: 10), [1, 2, 3])
+        XCTAssertEqual((1...20).map { $0 }.padded(to: 25, max: 12).count, 12)
+    }
+
+    /// 真凭证要能变成带真实品牌图标的墙卡（首页顶部墙 A 依赖这一步）。
+    func testWallCardBuildsFromPassWithRealBrandIcon() throws {
+        let pass = try makePass("pickup_food", #"{"code":"8892","store":"瑞幸咖啡"}"#)
+        let card = WallCard(pass)
+        XCTAssertNotNil(card, "有内容的凭证应能生成墙卡")
+        XCTAssertEqual(card?.code, "8892")
+        XCTAssertEqual(card?.title, "瑞幸咖啡")
+        XCTAssertNotNil(card?.icon, "瑞幸应命中真实品牌图标")
+    }
+
+    func testWallCardSkipsEmptyPass() throws {
+        let empty = try makePass("unknown", "{}")
+        XCTAssertNil(WallCard(empty), "没标题也没主码的空凭证不进墙")
+    }
+
+    /// 空状态墙（B）拿品牌库真实图标铺面，取不到图的品牌会被跳过，因此必须非空。
+    func testWallBrandSamplesUseRealIcons() {
+        let samples = WallCard.brandSamples(limit: 12)
+        XCTAssertEqual(samples.count, 12)
+        XCTAssertTrue(samples.allSatisfy { $0.icon != nil })
+        XCTAssertTrue(samples.allSatisfy { !$0.code.isEmpty })
+    }
+
     // MARK: - Persistence
 
     func testPassCodableRoundTrip() throws {
