@@ -181,11 +181,18 @@ private struct WallScrollView: UIViewRepresentable {
 
         func refreshContent(in scroll: UIScrollView) {
             guard let host = host else { return }
-            let h = host.fittingSize.height
-            guard h > 0, h != contentHeight else { return }
+            let w = scroll.frame.width
+            guard w > 0 else { return }
+            let target = CGSize(width: w, height: 0)
+            let fitting = host.systemLayoutSizeFitting(
+                target,
+                withHorizontalFittingPriority: .required,
+                verticalFittingPriority: .fittingSizeLevel)
+            let h = fitting.height
+            guard h > 0, abs(h - contentHeight) > 0.5 else { return }
             contentHeight = h
             heightConstraint?.constant = h
-            scroll.contentSize = CGSize(width: scroll.frame.width, height: h)
+            scroll.contentSize = CGSize(width: w, height: h)
             scroll.layoutIfNeeded()
         }
 
