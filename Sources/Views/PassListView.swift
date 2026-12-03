@@ -440,8 +440,8 @@ struct EmptyPassesView<AddButton: View>: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.black
-            // B：没凭证时满屏铺一面高级黑品牌墙做引导，一行一张，只留一个
+            Color(uiColor: .systemGroupedBackground)
+            // B：没凭证时满屏铺一面浅色品牌墙做引导，一行一张彩色直角卡，只留一个
             // 「新增凭证」按钮，不加标题和说明文字，保持干净。
             CardWall(cards: WallCard.brandSamples(), columns: 1)
             // 按钮浮在墙上、居中，底部留足间距避开悬浮胶囊 tab 栏，不被压住。

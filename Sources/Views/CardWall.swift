@@ -41,7 +41,7 @@ extension WallCard {
     }
 }
 
-/// 高级黑底、一行一张、自动向上漂移的品牌墙。两份行堆叠，整墙平移一份高度后
+/// 浅色底、一行一张、自动向上漂移的品牌墙。两份行堆叠，整墙平移一份高度后
 /// 无缝接上，所以看起来永远在漂。reduceMotion 时退回静态、不漂。
 /// 漂移位移只跟系统绝对时间挂钩，切后台再回来 / 重新进入都接在当前相位，
 /// 不会跳回顶部、也不会卡顿重置。
@@ -50,8 +50,8 @@ struct CardWall: View {
     var columns = 1
     var visibleHeight: CGFloat?
 
-    private let cardHeight: CGFloat = 74
-    private let gap: CGFloat = 12
+    private let cardHeight: CGFloat = 104
+    private let gap: CGFloat = 14
     private let pxPerSec: CGFloat = 18
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -64,7 +64,7 @@ struct CardWall: View {
             let oneCopyHeight = CGFloat(max(rows.count, 1)) * rowStride
             let cardWidth = max((geo.size.width - gap * CGFloat(max(columns - 1, 0))) / CGFloat(columns), 1)
             ZStack(alignment: .top) {
-                Color.black
+                Color.clear
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0,
                                         paused: reduceMotion || rows.isEmpty)) { context in
                     let offset = driftOffset(now: context.date, oneCopyHeight: oneCopyHeight)
@@ -120,29 +120,28 @@ struct CardWall: View {
     }
 }
 
-/// 墙里的一张：一行一张长方形，品牌图标（品牌色填充、无白边）在左，品牌名放大在右。
+/// 墙里的一张：一行一张长方形，品牌色渐变底、直角无圆角，图标（白底方块）在左，
+/// 品牌名在右。浅色墙面上用彩色卡，图标 48、名字 22pt。
 struct MiniWallCard: View {
     let card: WallCard
     let width: CGFloat
     let height: CGFloat
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 18) {
             icon
             Text(card.code)
                 .font(.system(size: 22, weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
         .frame(width: width, height: height, alignment: .leading)
-        .background(Color(white: 0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(0.06), lineWidth: 1)
-        )
+        .background(cardBackground)
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 4)
     }
 
     @ViewBuilder
@@ -151,15 +150,23 @@ struct MiniWallCard: View {
             Image(uiImage: icon)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .frame(width: 52, height: 52)
-                .background(card.tint, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .frame(width: 48, height: 48)
+                .background(Color.white)
+                .clipped()
         } else {
             Image(systemName: "ticket.fill")
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 52, height: 52)
-                .background(card.tint, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .frame(width: 48, height: 48)
+                .background(card.tint.opacity(0.6))
+        }
+    }
+
+    private var cardBackground: some View {
+        ZStack {
+            card.tint
+            LinearGradient(colors: [.white.opacity(0.12), .black.opacity(0.42)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 }
