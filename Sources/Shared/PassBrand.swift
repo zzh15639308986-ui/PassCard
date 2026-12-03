@@ -120,6 +120,17 @@ struct PassBrand {
         PassBrand(asset: "brand_migu", tint: (0x00, 0x9F, 0xE3), keywords: ["咪咕"]),
         PassBrand(asset: "brand_t3", tint: (0x00, 0x57, 0xFF), keywords: ["t3出行", "T3出行"]),
         PassBrand(asset: "brand_ruqi", tint: (0x00, 0xB5, 0x78), keywords: ["如祺"]),
+        // Round 23: 用户提供的 logo（iTunes 无干净消费者 App 的咖啡/便利/中式连锁餐）。
+        PassBrand(asset: "brand_tims", tint: (0xC8, 0x10, 0x2E), keywords: ["tims", "天好", "提姆"]),
+        PassBrand(asset: "brand_pcoffee", tint: (0x2C, 0x3E, 0x50), keywords: ["太平洋咖啡", "pacific coffee"]),
+        PassBrand(asset: "brand_peetes", tint: (0x1A, 0x1A, 0x1A), keywords: ["皮爷", "peet"]),
+        PassBrand(asset: "brand_meiyijia", tint: (0xE6, 0x00, 0x12), keywords: ["美宜佳"]),
+        PassBrand(asset: "brand_xibei", tint: (0xD8, 0x1E, 0x06), keywords: ["西贝"]),
+        PassBrand(asset: "brand_taier", tint: (0x1A, 0x1A, 0x1A), keywords: ["太二"]),
+        PassBrand(asset: "brand_waipojia", tint: (0x8B, 0x1A, 0x1A), keywords: ["外婆家"]),
+        PassBrand(asset: "brand_xlk", tint: (0xE6, 0x00, 0x12), keywords: ["小龙坎"]),
+        PassBrand(asset: "brand_nanh", tint: (0x1F, 0x4E, 0x79), keywords: ["楠火锅", "nanhotpot"]),
+        PassBrand(asset: "brand_lvcha", tint: (0x2E, 0x7D, 0x32), keywords: ["绿茶餐厅", "绿茶"]),
     ]
 
     static func match(_ text: String?) -> PassBrand? {

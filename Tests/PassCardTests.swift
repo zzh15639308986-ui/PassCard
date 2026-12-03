@@ -379,6 +379,13 @@ final class PassCardTests: XCTestCase {
         XCTAssertEqual(PassBrand.match("汉庭酒店")?.asset, "brand_huazhu")   // 华住系子品牌
         XCTAssertEqual(PassBrand.match("开市客会员")?.asset, "brand_costco")
         XCTAssertEqual(PassBrand.match("T3出行订单")?.asset, "brand_t3")
+        // Round 23 用户 logo 品牌（咖啡 / 便利 / 中式连锁餐）。
+        XCTAssertEqual(PassBrand.match("Tims咖啡")?.asset, "brand_tims")
+        XCTAssertEqual(PassBrand.match("西贝莜面村")?.asset, "brand_xibei")
+        XCTAssertEqual(PassBrand.match("太二酸菜鱼")?.asset, "brand_taier")
+        XCTAssertEqual(PassBrand.match("外婆家")?.asset, "brand_waipojia")
+        XCTAssertEqual(PassBrand.match("小龙坎老火锅")?.asset, "brand_xlk")
+        XCTAssertEqual(PassBrand.match("绿茶餐厅")?.asset, "brand_lvcha")
     }
 
     func testPassUsesBrandTintAndContentStateCarriesBrand() throws {
@@ -425,7 +432,7 @@ final class PassCardTests: XCTestCase {
 
     // 品牌图是散装 jpg 拷进 bundle 根目录，遍历整个品牌库实证每张都取得到（app 与 widget 各自 bundle 根都有同一批文件）。
     func testBrandImagesActuallyLoadFromBundle() throws {
-        XCTAssertGreaterThanOrEqual(PassBrand.catalogue.count, 90)
+        XCTAssertGreaterThanOrEqual(PassBrand.catalogue.count, 100)
         for brand in PassBrand.catalogue {
             XCTAssertNotNil(Bundle.main.url(forResource: brand.asset, withExtension: "jpg"),
                             "\(brand.asset).jpg 未打进 bundle 根目录")
