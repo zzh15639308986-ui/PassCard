@@ -20,14 +20,14 @@ struct PassBrand {
     /// 仅用于向用户标示凭证来源。
     static let catalogue: [PassBrand] = [
         PassBrand(asset: "brand_12306", tint: (0x2B, 0x7C, 0xD3), keywords: ["12306", "铁路"]),
-        PassBrand(asset: "brand_umetrip", tint: (0xE2, 0x3D, 0x28), keywords: ["航旅纵横"]),
+        PassBrand(asset: "brand_umetrip", tint: (0x26, 0xA6, 0x5B), keywords: ["航旅纵横"]),
         PassBrand(asset: "brand_zhixing", tint: (0x3D, 0x7E, 0xFF), keywords: ["智行"]),
-        PassBrand(asset: "brand_tongcheng", tint: (0x0C, 0x88, 0xF0), keywords: ["同程"]),
+        PassBrand(asset: "brand_tongcheng", tint: (0x3F, 0xAE, 0x5A), keywords: ["同程"]),
         PassBrand(asset: "brand_ctrip", tint: (0x25, 0x77, 0xE3), keywords: ["携程", "ctrip"]),
         PassBrand(asset: "brand_fliggy", tint: (0xFF, 0xC9, 0x00), keywords: ["飞猪"]),
         PassBrand(asset: "brand_qunar", tint: (0x29, 0xA9, 0xE1), keywords: ["去哪儿", "qunar"]),
         PassBrand(asset: "brand_meituan", tint: (0xFF, 0xC3, 0x00), keywords: ["美团"]),
-        PassBrand(asset: "brand_eleme", tint: (0x00, 0x97, 0xFF), keywords: ["饿了么", "淘宝闪购"]),
+        PassBrand(asset: "brand_eleme", tint: (0xFF, 0x50, 0x00), keywords: ["饿了么", "淘宝闪购"]),
         PassBrand(asset: "brand_luckin", tint: (0x00, 0x3C, 0x82), keywords: ["瑞幸", "luckin"]),
         PassBrand(asset: "brand_starbucks", tint: (0x00, 0x75, 0x4A), keywords: ["星巴克", "starbucks"]),
         PassBrand(asset: "brand_kfc", tint: (0xE4, 0x00, 0x2B), keywords: ["肯德基", "kfc"]),

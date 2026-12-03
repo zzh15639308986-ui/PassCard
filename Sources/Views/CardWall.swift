@@ -35,7 +35,7 @@ extension WallCard {
     static func brandSamples(limit: Int = 12) -> [WallCard] {
         PassBrand.catalogue.compactMap { brand -> WallCard? in
             guard let image = brand.image, let name = brand.keywords.first else { return nil }
-            return WallCard(icon: image, tint: brand.tint, title: "喵卡", code: name, sub: "")
+            return WallCard(icon: image, tint: brand.tint, title: "", code: name, sub: "")
         }.padded(to: limit, max: limit)
     }
 }
@@ -129,10 +129,12 @@ struct MiniWallCard: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 icon
-                Text(card.title)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                    .foregroundStyle(.white.opacity(0.95))
+                if !card.title.isEmpty {
+                    Text(card.title)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .foregroundStyle(.white.opacity(0.95))
+                }
                 Spacer(minLength: 0)
             }
             Text(card.code)
