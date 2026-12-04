@@ -33,14 +33,11 @@ extension WallCard {
 /// 品牌墙：一行两个圆角彩色渐变卡，浅色底。
 ///
 /// 自动上漂做成「传送带」：双份内容按时间驱动的平滑位移(TimelineView)，
-/// 匀速连续、头尾无缝循环——这是 iOS 17 上唯一能做到「连续不停」的方式
-/// （原生 ScrollView 的程序化滚动只能一行行跳 scrollTo，做不到匀速，已被否掉）。
+/// 匀速连续、头尾无缝循环——这是 iOS 17 上唯一能做到「连续不停」的方式。
+/// GeometryReader 把墙裁进视口(标题下方~胶囊上方的安全区)，避免撑满溢出盖住标题/胶囊。
 ///
-/// 关键：用 GeometryReader 把墙**裁进视口**(标题下方~胶囊上方的安全区高度)。
-/// 之前用普通 VStack 会按 200 张卡的完整高度撑开、溢出整屏，把「凭证」标题和底部
-/// 胶囊栏都盖住、还挤掉了「新增凭证」按钮。GeometryReader 给固定视口 + clipped 才修好。
-///
-/// 叠一个拖动手势：默认一直漂，手指一按立即接管(暂停自动漂)，松手从拖到的位置接着漂、不回跳。
+/// 拖动：手指一按接管(冻结匀速漂)，松手后带「惯性」继续滑一段、慢慢减速，
+/// 停稳后自然并入匀速漂(惯性用 predictedEndTranslation 估距离，按指数衰减)。
 /// reduceMotion 时完全不漂，退化成普通可拖动 ScrollView。
 struct CardWall: View {
     let cards: [WallCard]
@@ -49,18 +46,27 @@ struct CardWall: View {
 
     private let cardHeight: CGFloat = 104
     private let gap: CGFloat = 12
-    private let speed: CGFloat = 18        // 点/秒，慢，别晕
+    private let speed: CGFloat = 18        // 点/秒，匀速慢漂，慢，别晕
+    private let flingTau: Double = 0.45    // 惯性衰减时间常数(秒)，越大滑得越久
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    // 传送带位置：pos = base + speed * elapsed(+ 拖动位移)，再对 oneCopyHeight 取模实现无缝循环。
+    // 传送带位置：pos = base + speed*elapsed + 惯性额外位移(指数衰减)，再对 oneCopyHeight 取模无缝循环。
     @State private var startDate = Date()
     @State private var base: CGFloat = 0
     @State private var isDragging = false
-    @State private var dragFreezeDate = Date()   // 按下瞬间(冻结自动漂)
-    @State private var dragDelta: CGFloat = 0     // 本次拖动累计位移
+    @State private var dragDelta: CGFloat = 0     // 本次拖动累计位移(上为正)
+    @State private var flingExtra: CGFloat = 0    // 松手惯性：还要额外滑的距离(上为正)，随时间指数并入
 
     private var rowHeight: CGFloat { cardHeight + gap }
+
+    /// 某时刻的传送带位置(不含拖动接管)。惯性项随 elapsed 指数增长到上限 flingExtra 后趋于恒定，
+    /// 即「先快后慢」的滑行，速度自然归零后只剩匀速漂。
+    private func posAt(_ t: Date) -> CGFloat {
+        let elapsed = t.timeIntervalSince(startDate)
+        let decay = 1 - CGFloat(exp(-elapsed / flingTau))
+        return base + speed * CGFloat(elapsed) + flingExtra * decay
+    }
 
     var body: some View {
         let rows = makeRows()
@@ -82,17 +88,14 @@ struct CardWall: View {
         .mask(edgeFade)
     }
 
-    // MARK: - 传送带(自动漂)，裁进 viewport 高度
+    // MARK: - 传送带(自动漂 + 惯性)，裁进 viewport 高度
 
     @ViewBuilder
     private func conveyor(doubled: [[WallCard]], oneCopyHeight: CGFloat,
                           width: CGFloat, viewport: CGFloat) -> some View {
         TimelineView(.animation) { timeline in
-            // 拖动中冻结自动漂(elapsed=0)，只跟手指走；松手后从当前位置时间重启 → 不回跳。
-            let elapsed = isDragging
-                ? dragFreezeDate.timeIntervalSince(startDate)
-                : timeline.date.timeIntervalSince(startDate)
-            let pos = base + speed * CGFloat(elapsed) + (isDragging ? dragDelta : 0)
+            // 拖动接管时只跟手指走；其余(匀速漂 + 惯性滑行)由 posAt 时间函数给出。
+            let pos = isDragging ? base + dragDelta : posAt(timeline.date)
             let y = mod(pos, oneCopyHeight)
             VStack(spacing: gap) {
                 ForEach(Array(doubled.enumerated()), id: \.offset) { _, rowCards in
@@ -119,22 +122,28 @@ struct CardWall: View {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 if !isDragging {
-                    // 按下瞬间：把「已经漂到的位置」烙进 base，时间从此刻重启，
-                    // 之后 elapsed=0(冻结)，墙只跟手指走。
+                    // 按下瞬间：把此刻位置(含未走完的惯性)烙进 base，清掉惯性，冻结时间，只跟手。
                     let now = Date()
-                    base = base + speed * CGFloat(now.timeIntervalSince(startDate))
+                    base = posAt(now)
+                    flingExtra = 0
                     startDate = now
-                    dragFreezeDate = now
                     isDragging = true
                 }
                 dragDelta = -value.translation.height
             }
             .onEnded { value in
-                // 松手：把本次拖动位移也烙进 base，时间从松手这刻重启 → 接着匀速漂、不回跳。
-                base = mod(base + (-value.translation.height), oneCopyHeight)
                 let now = Date()
+                // 当前位置烙进 base。
+                base = base + dragDelta
+                // 惯性：系统预估落点比手指多走的距离 = 松手后还要滑的额外位移(上为正)，
+                // 限幅到最多一整屏循环，避免极端甩动过冲。
+                let pred = value.predictedEndTranslation.height
+                let trans = value.translation.height
+                var extra = -(pred - trans)
+                let cap = oneCopyHeight
+                extra = Swift.min(Swift.max(extra, -cap), cap)
+                flingExtra = extra
                 startDate = now
-                dragFreezeDate = now
                 isDragging = false
                 dragDelta = 0
             }
@@ -172,12 +181,12 @@ struct CardWall: View {
         return rows
     }
 
-    /// 上下渐隐遮罩，卡片飘出边界时软消失而不是被硬切。
+    /// 上下渐隐遮罩：淡出带收窄到各约 12%(0.12/0.88)，中间卡片尽量完整清楚，白色淡出更轻。
     private var edgeFade: some View {
         LinearGradient(stops: [
             .init(color: .clear, location: 0.0),
-            .init(color: .black, location: 0.32),
-            .init(color: .black, location: 0.82),
+            .init(color: .black, location: 0.12),
+            .init(color: .black, location: 0.88),
             .init(color: .clear, location: 1.0),
         ], startPoint: .top, endPoint: .bottom)
     }
