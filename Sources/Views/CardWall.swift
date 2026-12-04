@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import QuartzCore
 
 /// 卡片墙里的单张条目：真实品牌图标 + 品牌名 + 主题色。
 /// 空状态铺一面墙，传达「你的票以后长这样」。
@@ -31,9 +33,10 @@ extension WallCard {
 }
 
 /// 可手动拖动、也能自己向上漂的品牌墙：一行两个、圆角彩色渐变卡、浅色底。
-/// 用原生 SwiftUI ScrollView，所以「拉动」是系统级惯性和手感，宽度天然铺满屏幕；
-/// 自动漂移用 scrollPosition 逐格推进，拖动时暂停、松手从当前位置无缝续滚，不跳回顶部。
-/// reduceMotion 时不自动漂，但仍然可以手拖。
+/// 用真正的 UIScrollView：宽度铺满（靠 sizeThatFits 修好塌陷）、原生惯性可拖；
+/// 空闲时按固定像素速度连续推进 contentOffset，滚过「一份高度」就无感减一份，
+/// 头尾接得上、循环不断；拖动/减速时只暂停推进、不跳位，松手从当前位置无缝续滚。
+/// reduceMotion 时不自动漂，但仍可手拖。
 struct CardWall: View {
     let cards: [WallCard]
     var columns = 2
@@ -41,53 +44,26 @@ struct CardWall: View {
 
     private let cardHeight: CGFloat = 104
     private let gap: CGFloat = 12
-    private let driftInterval: TimeInterval = 2.0
+    private let pxPerSec: CGFloat = 18
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// 整行索引（不是单张），一份的行数。
-    private var rows: [[WallCard]] { makeRows() }
-    private var rowCount: Int { max(rows.count, 1) }
-    private var doubledIDs: [UUID] {
-        (rows + rows).flatMap { $0.map(\.id) }
-    }
-
-    @State private var anchor: UUID?
-
     var body: some View {
+        let rows = makeRows()
+        let doubled = rows + rows
         GeometryReader { geo in
             let cardWidth = max((geo.size.width - gap * CGFloat(max(columns - 1, 0))) / CGFloat(max(columns, 1)), 1)
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap), count: columns),
-                          spacing: gap) {
-                    ForEach(doubledIDs, id: \.self) { uid in
-                        if let card = lookup(uid) {
-                            MiniWallCard(card: card, width: cardWidth, height: cardHeight)
-                        }
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $anchor, anchor: .top)
-            .onAppear {
-                if anchor == nil { anchor = doubledIDs.first }
-                if !reduceMotion { startDrift() }
-            }
-            .onChange(of: reduceMotion) { _, off in
-                if off { stopDrift() } else { startDrift() }
-            }
+            WallScrollView(
+                content: GridContent(rows: doubled, cardWidth: cardWidth, cardHeight: cardHeight, gap: gap),
+                oneCopyHeight: CGFloat(max(rows.count, 1)) * (cardHeight + gap),
+                autoScroll: !reduceMotion,
+                pxPerSec: pxPerSec
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(height: visibleHeight)
         .mask(edgeFade)
-    }
-
-    private func lookup(_ uid: UUID) -> WallCard? {
-        for row in rows {
-            if let c = row.first(where: { $0.id == uid }) { return c }
-        }
-        return nil
     }
 
     private func makeRows() -> [[WallCard]] {
@@ -112,33 +88,146 @@ struct CardWall: View {
             .init(color: .clear, location: 1.0),
         ], startPoint: .top, endPoint: .bottom)
     }
+}
 
-    // MARK: - 自动漂移
+/// 墙里的网格（两份行），交给 ScrollView 滚动。
+private struct GridContent: View {
+    let rows: [[WallCard]]
+    let cardWidth: CGFloat
+    let cardHeight: CGFloat
+    let gap: CGFloat
 
-    private func startDrift() {
-        stopDrift()
-        timer = Timer.scheduledTimer(withTimeInterval: driftInterval, repeats: true) { _ in
-            advance()
-        }
-        if let t = timer { RunLoop.main.add(t, forMode: .common) }
-    }
-
-    private func stopDrift() {
-        timer?.invalidate()
-        timer = nil
-    }
-
-    private func advance() {
-        let ids = doubledIDs
-        guard ids.count > 1 else { return }
-        let current = anchor.flatMap { id in ids.firstIndex(of: id) } ?? 0
-        let next = (current + 1) % ids.count
-        withAnimation(.easeInOut(duration: 0.5)) {
-            anchor = ids[next]
+    var body: some View {
+        VStack(spacing: gap) {
+            ForEach(0..<max(rows.count, 1), id: \.self) { r in
+                if r < rows.count {
+                    HStack(spacing: gap) {
+                        ForEach(Array(rows[r].enumerated()), id: \.offset) { _, card in
+                            MiniWallCard(card: card, width: cardWidth, height: cardHeight)
+                        }
+                    }
+                }
+            }
         }
     }
+}
 
-    @State private var timer: Timer?
+/// 真实 UIScrollView + CADisplayLink：拖动交给系统，空闲时按固定像素速度推进
+/// contentOffset，滚过一份高度就减一份循环（头尾无缝）。拖动/减速时只停推进、不跳位。
+private struct WallScrollView: UIViewRepresentable {
+    let content: GridContent
+    let oneCopyHeight: CGFloat
+    let autoScroll: Bool
+    let pxPerSec: CGFloat
+
+    /// 关键修复：iOS 16 起 SwiftUI 用 sizeThatFits 量 representable。UIScrollView 没有
+    /// 固有尺寸，默认会塌成内容的最小宽度 → 卡片变窄胶囊、内容不够高 → 既挤又滑不动。
+    /// 这里直接返回 SwiftUI 给的尺寸，保证铺满。
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIScrollView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? uiView.frame.width,
+               height: proposal.height ?? uiView.frame.height)
+    }
+
+    func makeUIView(context: Context) -> UIScrollView {
+        let scroll = UIScrollView()
+        scroll.showsVerticalScrollIndicator = false
+        scroll.alwaysBounceVertical = true
+        scroll.delegate = context.coordinator
+        scroll.contentInsetAdjustmentBehavior = .never
+
+        let controller = context.coordinator.controller
+        let host = controller.view!
+        host.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(host)
+        let guide = scroll.frameLayoutGuide
+        let height = host.heightAnchor.constraint(equalToConstant: 0)
+        NSLayoutConstraint.activate([
+            host.topAnchor.constraint(equalTo: scroll.topAnchor),
+            host.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+            host.widthAnchor.constraint(equalTo: guide.widthAnchor),
+            height,
+        ])
+        context.coordinator.host = host
+        context.coordinator.heightConstraint = height
+
+        if autoScroll {
+            let link = CADisplayLink(target: context.coordinator, selector: #selector(Coordinator.tick))
+            link.add(to: .main, forMode: .common)
+            context.coordinator.link = link
+        }
+        return scroll
+    }
+
+    func updateUIView(_ uiView: UIScrollView, context: Context) {
+        context.coordinator.controller.rootView = content
+        context.coordinator.parentHeight = uiView.frame.height
+        context.coordinator.refreshContent(in: uiView)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    /// 视图移除时停掉 CADisplayLink，否则它强引用 Coordinator 造成泄漏并继续后台空跑。
+    static func dismantleUIView(_ uiView: UIScrollView, coordinator: Coordinator) {
+        coordinator.link?.invalidate()
+        coordinator.link = nil
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+        let oneCopy: CGFloat
+        let pxPerSec: CGFloat
+        let controller: UIHostingController<GridContent>
+        weak var host: UIView?
+        var heightConstraint: NSLayoutConstraint?
+        var link: CADisplayLink?
+        var parentHeight: CGFloat = 0
+        var contentHeight: CGFloat = 0
+        var isBusy = false
+        private var last: CFTimeInterval = 0
+
+        init(_ parent: WallScrollView) {
+            self.oneCopy = parent.oneCopyHeight
+            self.pxPerSec = parent.pxPerSec
+            self.controller = UIHostingController(rootView: parent.content)
+        }
+
+        func refreshContent(in scroll: UIScrollView) {
+            guard let host = host else { return }
+            let w = scroll.frame.width
+            guard w > 0 else { return }
+            let target = CGSize(width: w, height: 0)
+            let fitting = host.systemLayoutSizeFitting(
+                target,
+                withHorizontalFittingPriority: .required,
+                verticalFittingPriority: .fittingSizeLevel)
+            let h = fitting.height
+            guard h > 0, abs(h - contentHeight) > 0.5 else { return }
+            contentHeight = h
+            heightConstraint?.constant = h
+            scroll.contentSize = CGSize(width: w, height: h)
+            scroll.layoutIfNeeded()
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { isBusy = true }
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            if !decelerate { isBusy = false }
+        }
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { isBusy = false }
+
+        @objc func tick() {
+            guard let scroll = host?.superview as? UIScrollView, oneCopy > 0, !isBusy else {
+                last = 0
+                return
+            }
+            if contentHeight == 0 { refreshContent(in: scroll) }
+            let now = CACurrentMediaTime()
+            let dt = last == 0 ? 0 : min(now - last, 0.05)
+            last = now
+            var y = scroll.contentOffset.y + pxPerSec * CGFloat(dt)
+            if y >= oneCopy { y -= oneCopy }
+            if y < 0 { y += oneCopy }
+            scroll.contentOffset.y = y
+        }
+    }
 }
 
 /// 墙里的一张卡：品牌图标（白底圆角）在上，品牌名大字在下，圆角彩色渐变底。
