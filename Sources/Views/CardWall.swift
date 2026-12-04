@@ -30,6 +30,12 @@ extension WallCard {
     }
 }
 
+/// 读回墙当前的滚动偏移(内容顶部相对视口的 y)，供自动漂「从当前位置续漂」用。
+private struct WallOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
 /// 品牌墙：一行两个圆角彩色渐变卡，浅色底。
 /// 用**原生 ScrollView**——这是真机上唯一被验证「能正常上下滑动、能惯性浏览所有卡片」的方式
 /// （自制的 UIScrollView 连续三轮都拖不动，已彻底弃用）。
@@ -47,6 +53,9 @@ struct CardWall: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isInteracting = false
     @State private var row = 0
+    @State private var wrapNext = false
+    // 当前内容顶部相对视口的 y（向下滚为负），用 PreferenceKey 实时读回来。
+    @State private var currentOffset: CGFloat = 0
 
     var body: some View {
         let rows = makeRows()
@@ -67,16 +76,27 @@ struct CardWall: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 8)
                 .padding(.bottom, 8)
+                .background(
+                    GeometryReader { g in
+                        Color.clear.preference(key: WallOffsetKey.self,
+                                               value: g.frame(in: .named("wall")).minY)
+                    }
+                )
             }
+            .coordinateSpace(name: "wall")
+            .onPreferenceChange(WallOffsetKey.self) { currentOffset = $0 }
             .onChange(of: row) { _, new in
                 guard !reduceMotion, !isInteracting else { return }
-                withAnimation(.linear(duration: rowInterval)) {
+                if wrapNext {
+                    // 循环接缝：从第二份第一行瞬间切回第一份第一行，画面完全相同 → 看不出跳。
+                    // 必须无动画，否则会「唰」地扫过整面墙。
+                    wrapNext = false
                     proxy.scrollTo(new, anchor: .top)
+                } else {
+                    withAnimation(.linear(duration: rowInterval)) {
+                        proxy.scrollTo(new, anchor: .top)
+                    }
                 }
-            }
-            .onAppear {
-                guard !reduceMotion, rows.count > 1 else { return }
-                proxy.scrollTo(0, anchor: .top)
             }
         }
         // 手指一按下就标记交互中，自动漂立即暂停；松手恢复。simultaneous 不抢 ScrollView 自己的拖动手势。
@@ -90,10 +110,13 @@ struct CardWall: View {
         .mask(edgeFade)
         .onReceive(Timer.publish(every: rowInterval, on: .main, in: .common).autoconnect()) { _ in
             guard !reduceMotion, !isInteracting, rows.count > 1 else { return }
-            // 一直往前漂进第二份内容；漂到第二份的第一行(=index total，画面和第一份第一行一模一样)
-            // 时再瞬切回 index 0，因为两者视觉完全相同 → 头尾无缝，看不出接缝。
-            let next = row + 1
-            row = next > total ? 0 : next
+            // 关键修复：不再用独立的 row 计数器（它和你手动滑动的位置脱钩，恢复漂移就跳回旧位置重滑）。
+            // 改成每帧从「当前真实偏移量」算出此刻顶上是第几行，从那一行 +1 继续漂 → 你滑到哪就从哪接着漂。
+            let top = max(0, Int((-currentOffset / (cardHeight + gap)).rounded()))
+            // 漂到第二份第一行(index total，画面和第一份第一行一模一样)时切回 0 → 头尾无缝。
+            let next = top >= total ? 0 : top + 1
+            wrapNext = (next == 0 && top >= total)
+            row = next
         }
     }
 
@@ -149,18 +172,20 @@ struct MiniWallCard: View {
     @ViewBuilder
     private var icon: some View {
         if let icon = card.icon {
+            // 方形 logo 放进圆角容器，容器空白(圆角+内衬)用「对应卡片颜色」填充，
+            // 不再是白色方块，logo 和卡片融为一体。
             Image(uiImage: icon)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 22, height: 22)
                 .padding(2)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(card.tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         } else {
             Image(systemName: "ticket.fill")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 24, height: 24)
-                .background(Color.white.opacity(0.25), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(card.tint.opacity(0.0), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
     }
 
