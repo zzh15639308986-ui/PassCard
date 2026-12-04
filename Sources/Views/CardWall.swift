@@ -214,7 +214,12 @@ private struct WallScrollView: UIViewRepresentable {
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { isBusy = false }
 
         @objc func tick() {
-            guard let scroll = host?.superview as? UIScrollView, oneCopy > 0, !isBusy else {
+            // 关键：isTracking 在手指一按下(touchesBegan)就为真，比 isBusy(靠 willBeginDragging，
+            // 要拖过阈值才触发)早一步。之前只挡 isBusy，按下后那几帧仍写 contentOffset，
+            // 每写一次就把还没成形的拖动手势打断 → 永远进不了拖拽态 → 拉不动。
+            // 这里直接读 UIScrollView 实时状态：只要手指还按着或在拖/在惯性，就完全不碰 offset。
+            guard let scroll = host?.superview as? UIScrollView, oneCopy > 0,
+                  !isBusy, !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating else {
                 last = 0
                 return
             }
