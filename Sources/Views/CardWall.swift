@@ -35,7 +35,12 @@ extension WallCard {
 /// 自动上漂做成「传送带」：双份内容按时间驱动的平滑位移(TimelineView)，
 /// 匀速连续、头尾无缝循环——这是 iOS 17 上唯一能做到「连续不停」的方式
 /// （原生 ScrollView 的程序化滚动只能一行行跳 scrollTo，做不到匀速，已被否掉）。
-/// 叠一个拖动手势：默认一直漂，手指一按立即接管（暂停自动漂），松手从拖到的位置接着漂、不回跳。
+///
+/// 关键：用 GeometryReader 把墙**裁进视口**(标题下方~胶囊上方的安全区高度)。
+/// 之前用普通 VStack 会按 200 张卡的完整高度撑开、溢出整屏，把「凭证」标题和底部
+/// 胶囊栏都盖住、还挤掉了「新增凭证」按钮。GeometryReader 给固定视口 + clipped 才修好。
+///
+/// 叠一个拖动手势：默认一直漂，手指一按立即接管(暂停自动漂)，松手从拖到的位置接着漂、不回跳。
 /// reduceMotion 时完全不漂，退化成普通可拖动 ScrollView。
 struct CardWall: View {
     let cards: [WallCard]
@@ -62,11 +67,14 @@ struct CardWall: View {
         let doubled = rows + rows
         let oneCopyHeight = CGFloat(max(rows.count, 1)) * rowHeight
 
-        Group {
+        GeometryReader { geo in
+            let viewport = geo.size.height
             if reduceMotion {
                 staticScroll(rows: rows)
+                    .frame(width: geo.size.width, height: viewport)
             } else {
-                conveyor(doubled: doubled, oneCopyHeight: oneCopyHeight)
+                conveyor(doubled: doubled, oneCopyHeight: oneCopyHeight,
+                         width: geo.size.width, viewport: viewport)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -74,10 +82,11 @@ struct CardWall: View {
         .mask(edgeFade)
     }
 
-    // MARK: - 传送带(自动漂)
+    // MARK: - 传送带(自动漂)，裁进 viewport 高度
 
     @ViewBuilder
-    private func conveyor(doubled: [[WallCard]], oneCopyHeight: CGFloat) -> some View {
+    private func conveyor(doubled: [[WallCard]], oneCopyHeight: CGFloat,
+                          width: CGFloat, viewport: CGFloat) -> some View {
         TimelineView(.animation) { timeline in
             // 拖动中冻结自动漂(elapsed=0)，只跟手指走；松手后从当前位置时间重启 → 不回跳。
             let elapsed = isDragging
@@ -97,10 +106,13 @@ struct CardWall: View {
             .padding(.horizontal, 14)
             .padding(.top, 8)
             .padding(.bottom, 8)
+            .frame(width: width, alignment: .top)
             .offset(y: -y)
+            .frame(width: width, height: viewport, alignment: .top)
+            .clipped()
+            .contentShape(Rectangle())
+            .gesture(dragGesture(oneCopyHeight: oneCopyHeight))
         }
-        .gesture(dragGesture(oneCopyHeight: oneCopyHeight))
-        .clipped()
     }
 
     private func dragGesture(oneCopyHeight: CGFloat) -> some Gesture {
