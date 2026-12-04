@@ -447,13 +447,14 @@ struct EmptyPassesView<AddButton: View>: View {
             // 松手后自动漂移从当前位置无缝续滚；只留一个「新增凭证」按钮，不加标题说明。
             // 不再 ignoresSafeArea(top)：让墙从「凭证」标题下方开始，标题不再被墙带走。
             CardWall(cards: WallCard.brandSamples(), columns: 2)
-            // 按钮贴着悬浮胶囊 tab 栏上方：底部留一点缝(~16pt)，既不重合也不离太远。
+            // 按钮贴着悬浮胶囊 tab 栏上方：底部留 ~80pt（和非空状态右下角加号同一已验证高度），
+            // 正好在胶囊栏上面，既不重合也不离太远。
             addButton()
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
                 .controlSize(.large)
                 .tint(.blue)
-                .padding(.bottom, 16)
+                .padding(.bottom, 80)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
