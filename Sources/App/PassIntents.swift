@@ -38,7 +38,7 @@ enum PendingAppAction {
 
 struct AddPassIntent: AppIntent {
     static var title: LocalizedStringResource = "添加凭证"
-    static var description = IntentDescription("打开喵卡，直接开始拍照或从相册识别一张凭证。")
+    static var description = IntentDescription("打开喵卡，自动取最近一张系统截图识别成凭证；取不到再回退到拍照/相册选择。")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "识别后固定到锁屏", default: false)

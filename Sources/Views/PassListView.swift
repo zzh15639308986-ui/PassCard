@@ -259,7 +259,17 @@ struct PassListView: View {
     /// Everything queued by Shortcuts intents and Lock Screen buttons lands
     /// here when the app is (or comes) active.
     private func consumePendingWork() {
-        if PendingAppAction.consumeAdd() { showAddOptions = true }
+        if PendingAppAction.consumeAdd() {
+            // 方案A：双击背面进来，先自动取「最近一张截图」直接识别(沿用识别后自动钉锁屏)；
+            // 取不到(没授权/没截图)才回退到手动选图。
+            Task { @MainActor in
+                if let data = await ScreenshotFetcher.latestScreenshotData() {
+                    await recognize(data)
+                } else {
+                    showAddOptions = true
+                }
+            }
+        }
         consumeActivityFlags()
         // SMS automation: the intent already carries the message text; the
         // whole point is a hands-free pin, so it always goes to the lock screen.
