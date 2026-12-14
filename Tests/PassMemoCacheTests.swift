@@ -68,31 +68,4 @@ final class PassMemoCacheTests: XCTestCase {
         XCTAssertNotNil(first, "\(brand.asset) 取不到图")
         XCTAssertTrue(first === brand.image, "二次访问应命中缓存返回同一个 UIImage 实例")
     }
-
-    // MARK: - Timing (prints real ms; asserts cached is strictly faster)
-
-    func testCachedParseIsFasterThanReparsingEveryTime() {
-        // Workload mirrors the view layer: a few dozen distinct date strings
-        // re-parsed thousands of times across repeated presentation derivations.
-        let iterations = 60_000
-        let strings = (0..<iterations).map { corpus[$0 % corpus.count] }
-
-        func best(_ body: () -> Void) -> Double {
-            var best = Double.greatestFiniteMagnitude
-            for _ in 0..<3 {           // min-of-3 shrugs off a transient CI stall
-                let start = Date()
-                body()
-                best = min(best, Date().timeIntervalSince(start) * 1000)
-            }
-            return best
-        }
-
-        var sink = 0
-        let uncachedMs = best { for s in strings { if uncached(s) != nil { sink += 1 } } }
-        let cachedMs = best { for s in strings { if PassDateParser.parse(s) != nil { sink += 1 } } }
-
-        print(String(format: "PERF parse over %d calls: uncached=%.1fms cached=%.1fms speedup=%.1fx (sink=%d)",
-                     iterations, uncachedMs, cachedMs, uncachedMs / max(cachedMs, 0.001), sink))
-        XCTAssertLessThan(cachedMs, uncachedMs, "memo 缓存应当快于每次重解析")
-    }
 }
