@@ -151,12 +151,19 @@ struct PassBrand {
     /// 品牌图标是 XcodeGen 拷进 bundle 根目录的散装 jpg（不在 xcassets 里），
     /// 单靠 UIImage(named:) 在 widget 扩展进程里取不到，导致明明匹配上品牌却回落到通用符号。
     /// 先按名试，取不到就按 bundle 根目录的真实文件路径兜底加载。
+    /// 兜底那条每次读盘解码，列表里每行重复取，所以按 asset 名 memo 一份（NSCache 线程安全，
+    /// widget/tests 也会离主线程调）。只缓存命中的图；缺失 asset 极少且查找本就廉价。
     var image: UIImage? {
-        if let image = UIImage(named: asset) { return image }
-        if let url = Bundle.main.url(forResource: asset, withExtension: "jpg"),
-           let image = UIImage(contentsOfFile: url.path) { return image }
-        return nil
+        let key = asset as NSString
+        if let cached = PassBrand.imageCache.object(forKey: key) { return cached }
+        let loaded = UIImage(named: asset)
+            ?? Bundle.main.url(forResource: asset, withExtension: "jpg")
+                .flatMap { UIImage(contentsOfFile: $0.path) }
+        if let loaded { PassBrand.imageCache.setObject(loaded, forKey: key) }
+        return loaded
     }
+
+    private static let imageCache = NSCache<NSString, UIImage>()
 
     /// 火车票在没有其它平台署名时的默认图标。
     static let trainDefault: PassBrand? = catalogue.first { $0.asset == "brand_12306" }

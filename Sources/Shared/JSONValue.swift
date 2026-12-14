@@ -98,6 +98,18 @@ enum PassDateParser {
     private static let spaceMinutes = localFormatter("yyyy-MM-dd HH:mm")
 
     static func parse(_ text: String) -> Date? {
+        // presentation/search/buckets re-derive the same date strings many times
+        // per render (PassListView alone scans the active set 5-6×). parse() is a
+        // pure function of the text, so memoize it. NSCache is thread-safe (the
+        // widget and tests call this off the main actor) and evicts on its own.
+        let key = text as NSString
+        if let hit = cache.object(forKey: key) { return hit.date }
+        let result = parseUncached(text)
+        cache.setObject(Parsed(result), forKey: key)
+        return result
+    }
+
+    private static func parseUncached(_ text: String) -> Date? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         return withZone.date(from: trimmed)
@@ -108,6 +120,28 @@ enum PassDateParser {
             ?? spaceMinutes.date(from: trimmed)
             ?? naiveDate.date(from: trimmed)
     }
+
+    /// Boxed so nil results are cached too (an unparseable string would otherwise
+    /// re-run all seven formatters on every access).
+    private final class Parsed {
+        let date: Date?
+        init(_ date: Date?) { self.date = date }
+    }
+
+    private static let cache: NSCache<NSString, Parsed> = {
+        let cache = NSCache<NSString, Parsed>()
+        cache.countLimit = 512
+        return cache
+    }()
+
+    /// Naive (no-offset) strings are interpreted in TimeZone.current, so a cached
+    /// Date would go stale if the user crosses timezones. Drop the cache then.
+    /// The token is held in a static so the observer stays registered for the
+    /// process lifetime.
+    private static let timeZoneObserver = NotificationCenter.default.addObserver(
+        forName: .NSSystemTimeZoneDidChange, object: nil, queue: nil) { _ in
+            PassDateParser.cache.removeAllObjects()
+        }
 }
 
 typealias PassFields = [String: JSONValue]
