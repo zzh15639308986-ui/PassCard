@@ -11,7 +11,8 @@
 - [ ] **P2 卡片墙每帧 ~200 卡重建 + 每卡阴影** —— 仅当真机实测卡顿时才动；动前必出预览（脆弱、用户精调过）。可能手段：`catalogue.prefix(N)` 限流、把阴影换成预渲染、`drawingGroup()`。
 - [ ] P3 方案A 双次有损 JPEG（PHImageManager 出图再 jpegData）→ 直接取原始 data 或单次编码。
 - [ ] P3 `PassStore.setField` 每次整文件 JSON 重写 → 防抖/合并写。
-- [ ] P3 删除时 `rejectImportKey` O(n²)（读整个 Set→insert→写回）→ 增量。
+- [x] ~~P3 删除时 `rejectImportKey` O(n²)（读整个 Set→insert→写回）→ 增量。~~ **round 42 已做**：`AutoCollect.rejectImportKeys(_:)` 批量一次读改写，`delete(ids:)`/`deleteAllCompleted()` 改用；导入过滤改为一次读集合。实测写 349.9x、读 48.7x（CI 日志）。
+- [ ] **P3 拒绝键集合只增不减**：每删一条日程就往 `rejectedImports` 永久追加一个键，几年后会到几千条（UserDefaults 体积 + 每次导入一次全量解码）。候选：按写入顺序保留最近 N 条（需要存时间戳）或改成每键一个布尔项。**纯数据层、CI 可验证**，适合下一轮自主做。
 
 ### B. 功能（需研究 + 预览 + 拍板）
 - [ ] 一屏多凭证（后端能力，deferred）。
@@ -19,10 +20,11 @@
 - [ ] 天气卡（⏸️ 暂停：Open-Meteo 国内网络不通，需用户自备 key 的国内天气 API）。
 
 ### C. 工程质量
-- [ ] 补自动化测试覆盖：识别管线、AutoCollect 通道、LiveActivity 编排（目前 82 测试偏模型层）。
+- [ ] 补自动化测试覆盖：**持久化/导入拒绝键已在 round 42 补上（6 个，81→87）**；仍缺识别管线（RecognitionClient 解码之外的错误路径）、AutoCollect 前台同步编排、LiveActivity 编排。
 - [ ] `NSAppTransportSecurity` 里的 `NSAllowsArbitraryLoads` 上架前必须删（见 known_issues）。
 - [ ] 研究同类优秀项目（Apple Wallet / 第三方 pass app）→ research_notes.md，对照补差距。
 
-## 本轮（round 41）实际动作
-- 已建研发记忆脚手架（本 6 文件 + versions/）。
-- 待自主度边界确认后，从 A 区 P3（低风险、纯收益、不动 UI）或 C 区测试补强起步——这类 CI 可验证、不依赖真机，最适合自主迭代。
+## 本轮（round 42）实际动作
+- 选中 A 区 P3「删除时拒绝键 O(n²)」（纯数据层、CI 可验证、不动 UI）+ C 区测试补强，一起做：批量写 API、导入过滤一次读集合、`PassStore.init(directory:)` 测试隔离、6 个新测试 + 1 个计时探针（量完即撤）。
+- 分支 `auto/r42-reject-key-batching` 两次 dispatch 全绿（含探针的 88 tests 与撤探针后的 87 tests），据此快进合并到 main `2bc142d`。
+- main ref 的 macOS job 连续三次被 runner 容量取消（见 known_issues），侧载包改由**同一 commit** 的分支 run 产物暂存。

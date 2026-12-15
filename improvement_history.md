@@ -21,10 +21,13 @@
 | 38 | c15d5e6 | 动效 | 松手惯性（predictedEndTranslation + exp 衰减并入匀速）+ 虚化减轻 0.12/0.88 | 全绿，真机认可 |
 | 39 | 654bca7 | 新功能 | **方案A**：双击背面自动取最近系统截图 OCR（ScreenshotFetcher），删手动选图步 | 全绿；真机复验欠 |
 | 40 | 398f398(+67b7daf) | 性能 | **日期解析 + 品牌图标记忆化**（NSCache，跨时区失效）；计时探针量完即撤 | 实测 514.5x，82 测试 0 失败，全绿 |
+| 42 | 2bc142d | 性能/测试 | **导入拒绝键批量写**：删 n 张卡从 n 次「读整个数组→建 Set→写回」改为 1 次；`importFromSystem`/`autoImportFromSystem` 的拒绝过滤只读一次集合；`PassStore` 加 `init(directory:)` 做测试隔离，补 6 个持久化/拒绝键正确性测试 | 实测写 **349.9x**（400 键 258.95ms→0.74ms）、读 **48.7x**（60 事件/400 键 7.02ms→0.14ms）；**87 tests / 0 failures** |
 
 ## 沉淀的硬教训
 1. iOS 17 无平滑编程滚动 API；卡片墙最终解 = TimelineView 传送带 + DragGesture + 取模无缝。
 2. 手写 UIScrollView 嵌 SwiftUI 三连败（fitting-size 塌陷 / contentOffset 抢拖拽）→ 用原生。
 3. CI 绿 ≠ 真机可用，尤其动效；macOS free-tier runner 常排队/取消（rounds 10/15/23/29/31/33）。
 4. `presentation` 是计算属性会被列表重算多次 → 纯函数结果该记忆化。
-5. 量完即撤昂贵计时测试，留廉价正确性测试当门禁。
+5. 量完即撤昂贵计时测试，留廉价正确性测试当门禁（round 40、42 两次都这么做，数字都来自 CI 真实日志）。
+6. 分支 ref 用 `workflow_dispatch` 就能跑 CI（push 只对 main/master 触发）；`git branch` 推送本身不会跑 CI。
+7. macOS arm64 runner 容量不足时 job 会在 queued/in_progress 阶段被直接取消，注解写「not acquired by Runner of type hosted」——**不是代码错**，rerun-failed-jobs 可能再次被取消，改用新的 dispatch 重试；同一 commit 在分支 ref 上往往能排上。

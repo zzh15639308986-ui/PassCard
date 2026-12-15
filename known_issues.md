@@ -6,6 +6,11 @@
 
 ## CI / 基础设施
 - macOS free-tier runner 并发=1，`ios-build-and-test` 常排队数分钟甚至被取消（rounds 10/15/23/29/31/33），非代码错误；靠 rerun-failed-jobs 恢复。
+- **round 42（2026-12-16）实测**：main ref 的 `ios-build-and-test` + `sideload-ipa` 连续 **3 次**被取消（push attempt 1、rerun attempt 2、workflow_dispatch attempt 3），job 注解写明
+  `The job was not acquired by Runner of type hosted even after multiple attempts` +
+  `Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.`
+  同一 commit（`2bc142d`）在**分支 ref** 上两次 dispatch 都排上并三 job 全绿 → 纯属 macOS arm64 runner 容量，与代码无关。
+  处置顺序：①rerun-failed-jobs（可能再次被取消）②对同一 ref 发新的 workflow_dispatch ③仍拿不到 main run 时，用**同一 commit sha** 的分支 run 产物暂存侧载包，并在版本记录里写明产物来自哪个 run。
 - 签名产物/日志下载需两步（NoRedirect 拿 302 Location，再无 auth 头 urlopen），否则 403。
 - 凭据：`git credential fill`（空格），token 用 `line.split('=',1)[1]` 解析；**绝不 `git credential reject`**（会清空 store，GCM 弹窗在云 VM 渲染不出）。
 

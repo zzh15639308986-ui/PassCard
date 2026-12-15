@@ -19,16 +19,16 @@
 - **CI 绿 ≠ 真机可用**：UI/动效类改动只能在用户的 iPhone 上验证。round 29–38 的卡片墙滚动就是反复「CI 全绿但真机坏」。这是自主发版门禁的最大缺口。
 
 ## 当前稳定版本
-见 `stable_version.md`。基线：main `67b7daf`（app 构建 `398f398`），侧载包 `喵卡-20261214-11-28.ipa`（3,221,756 B），82 测试 0 失败。
+见 `stable_version.md`。**v1.0.1**：main `2bc142d`（tag `v1.0.1`），侧载包 `喵卡-20261216-05-33.ipa`（3,219,955 B），main CI run `49651308115` 三 job 全绿，**87 tests / 0 failures**。上一版 v1.0.0 = `67b7daf`（81 tests）。
 
 ## 核心模块地图
 - 识别入口：`Sources/Views/PassListView.swift`（`recognize(_:)`）、`Sources/Models/ScreenshotFetcher.swift`（方案A 取最近截图）、`Sources/Networking/RecognitionClient.swift`、`ImagePreparer.swift`。
 - 数据/呈现：`Sources/Shared/Pass.swift`、`PassPresentation.swift`（计算属性，列表每渲染重算 5–6 次）、`JSONValue.swift`（`PassDateParser` 已记忆化）、`PassBrand.swift`（100 家品牌，`image` 已记忆化）、`PassType.swift`。
-- 自动化通道：`Sources/App/AutoCollect.swift`（剪贴板拾取 / 日历提醒静默导入 / 回到 App 自动钉 / 每日定时钉 / 导入拒绝去重）。
+- 自动化通道：`Sources/App/AutoCollect.swift`（剪贴板拾取 / 日历提醒静默导入 / 回到 App 自动钉 / 每日定时钉 / 导入拒绝去重；round 42 起拒绝键走 `rejectImportKeys(_:)` 一次批量读改写）。
 - 锁屏：`Sources/Models/LiveActivityController.swift`、`Sources/Shared/PassActivityAttributes.swift`、`PassActivityIntents.swift`、`Widget/`。
 - App Intents 桥：`Sources/App/PassIntents.swift`（`AddPassIntent`，openAppWhenRun，仅 String/Bool 跨进程经 UserDefaults）。
 - 卡片墙：`Sources/Views/CardWall.swift`（round 38：TimelineView(.animation) 传送带 + 松手惯性 + 轻虚化）。
-- 其它：`PassStore`（持久化）、`PassReminders`、`PassEventKit`、`PassHistory`、`PassSearch`、`PassSeatMap`、`PassImport`、`TextSnapshot`。
+- 其它：`PassStore`（持久化；round 42 起有 `init(directory:)` 测试隔离入口，`Tests/PassStorePersistenceTests.swift` 覆盖存取/字段编辑/损坏文件隔离/删除与拒绝键）、`PassReminders`、`PassEventKit`、`PassHistory`、`PassSearch`、`PassSeatMap`、`PassImport`、`TextSnapshot`。
 
 ## 自主运行（round 41 起）
 - 用户已拍板：①形态=**无人值守定时任务**（qoder_cron，本机 local，id `0ffa13bb-01aa-4f70-bef2-c00135e2ad54`，cron `0 3 * * *` Asia/Shanghai，独立会话，Full Access）；②发版=**分级门禁**（CI 可验证的非 UI 改动 CI 全绿后自动合 main+暂存侧载包；UI/动效类绝不自动合，只留分支+预览+等真机点头）。
