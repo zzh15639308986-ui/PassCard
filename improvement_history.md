@@ -1,0 +1,30 @@
+# 历史优化记录 · improvement_history.md
+
+>  condensed；完整逐轮细节在 Qoder auto-memory `project-floato-clone-evaluation.md`。
+
+| 轮 | commit | 类型 | 内容 | 结果 |
+|---|---|---|---|---|
+| 21–23 | c684260→1f78981 | 品牌 | 品牌目录 75→90→100（iTunes 取图标 + 用户补 10 个 logo） | 100 家上墙 |
+| 24 | beaf135→1b1de2b | 新功能 | 3D 卡片墙 CardWall（TimelineView 传送带） | 编译错 `\.reduceMotion`→`\.accessibilityReduceMotion`，已修 |
+| 25 | 956184a/62c9dd4 | 动效 | 去掉 3D 倾斜（真机变形）+ 慢漂；空态卡片避让胶囊栏 | 真机反馈驱动 |
+| 26 | 725ba48 | 视觉 | 卡片墙去标题；品牌 tint 对齐真实图标（umetrip/tongcheng/eleme） | 全绿 |
+| 27 | 2b38e50 | 视觉/逻辑 | 高级黑+一行一张+遍历全目录上墙；漂移改绝对时间修切后台跳顶；pickupParcel 字段序 | 全绿 |
+| 28 | 8b5316d | 视觉 | 回退高级黑→浅色渐变直角卡 | 全绿 |
+| 29 | 5301f47→248ca37 | 交互 | 卡片墙改可拖拽 UIScrollView(UIViewRepresentable) | **真机失败**：fitting-size 塌成窄条 + contentOffset 抢占拖不动 |
+| 30/31 | d819b12 | 交互 | 弃 UIViewRepresentable，改原生 ScrollView+LazyVGrid+scrollPosition | 真机：漂移停 + 非连续循环 |
+| 32 | 8fde4cd | 交互 | 回 UIScrollView + 补 `sizeThatFits` 返回 proposed | 真机仍拉不动 |
+| 33 | 366ba0b | 交互 | gate isTracking/isDragging | 真机仍拉不动；FAB 撞胶囊 |
+| 34 | 2a8d5ca | 交互 | **彻底弃 UIScrollView**，回原生 ScrollView+LazyVStack；逐行 scrollTo 漂移 | 教训定稿：手写 UIScrollView-in-SwiftUI 不可靠 |
+| 35 | 54e7a19 | 交互 | 每帧 @State currentOffset | 破坏 onReceive(Timer) → 漂移死 |
+| 36 | 77bb715 | 交互 | **TimelineView(.animation) 传送带**：doubled VStack + offset 取模连续无缝循环 + DragGesture | 定稿方案 |
+| 37 | 130b633 | 布局 | GeometryReader 给传送带真实视口 + clipped 裁进安全区 | 修溢出盖标题 |
+| 38 | c15d5e6 | 动效 | 松手惯性（predictedEndTranslation + exp 衰减并入匀速）+ 虚化减轻 0.12/0.88 | 全绿，真机认可 |
+| 39 | 654bca7 | 新功能 | **方案A**：双击背面自动取最近系统截图 OCR（ScreenshotFetcher），删手动选图步 | 全绿；真机复验欠 |
+| 40 | 398f398(+67b7daf) | 性能 | **日期解析 + 品牌图标记忆化**（NSCache，跨时区失效）；计时探针量完即撤 | 实测 514.5x，82 测试 0 失败，全绿 |
+
+## 沉淀的硬教训
+1. iOS 17 无平滑编程滚动 API；卡片墙最终解 = TimelineView 传送带 + DragGesture + 取模无缝。
+2. 手写 UIScrollView 嵌 SwiftUI 三连败（fitting-size 塌陷 / contentOffset 抢拖拽）→ 用原生。
+3. CI 绿 ≠ 真机可用，尤其动效；macOS free-tier runner 常排队/取消（rounds 10/15/23/29/31/33）。
+4. `presentation` 是计算属性会被列表重算多次 → 纯函数结果该记忆化。
+5. 量完即撤昂贵计时测试，留廉价正确性测试当门禁。

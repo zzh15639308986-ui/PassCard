@@ -1,0 +1,36 @@
+# 项目状态 · project_state.md
+
+> 自主研发记忆（断点恢复用）。跨会话的权威记忆是 Qoder auto-memory；本文件是仓库内、人可读的当前状态快照，每轮发布后更新。
+
+## 程序是什么
+- 名称：**喵卡 / PassCard** —— iOS 17 SwiftUI 应用，「浮屏/Floato」的克隆：截图 → OCR 识别 → 生成凭证卡 → 钉到锁屏 Live Activity。
+- 分发：免费签名 + **SideStore** 侧载到用户真实 iPhone（无 App Store、无 App Group）。
+- 后端：Python OCR/识别服务（`backend/`），局域网 HTTP。
+- 组件：主 App（`Sources/`，33 个 .swift）、锁屏 Widget 扩展（`Widget/`）、工具脚本（`tools/`）。
+
+## 技术栈
+- Swift 5.0，部署目标 **iOS 17.0**（`project.yml`，MARKETING_VERSION 0.1.0）。
+  - 注意：`scrollPosition(y:)` / `ScrollPosition` / `onScrollGeometryChange` 是 **iOS 18 only**，本项目用不了。
+- 由 XcodeGen（`project.yml`）生成工程。
+- CI：**GitHub Actions**（`.github/workflows/ci.yml`），3 个 job：`ios-build-and-test`（macOS，跑 Swift 单测）、`sideload-ipa`（产出可侧载 `PassCard-unsigned-ipa`）、`backend-tests`。推 main 自动触发。
+
+## 构建/验证的现实约束（关键）
+- **本机是 Windows，没有 macOS/Xcode/模拟器/设备** → 任何编译、单测、打包都只能在 CI 上跑；本地无法「运行当前程序建立基准」。
+- **CI 绿 ≠ 真机可用**：UI/动效类改动只能在用户的 iPhone 上验证。round 29–38 的卡片墙滚动就是反复「CI 全绿但真机坏」。这是自主发版门禁的最大缺口。
+
+## 当前稳定版本
+见 `stable_version.md`。基线：main `67b7daf`（app 构建 `398f398`），侧载包 `喵卡-20261214-11-28.ipa`（3,221,756 B），82 测试 0 失败。
+
+## 核心模块地图
+- 识别入口：`Sources/Views/PassListView.swift`（`recognize(_:)`）、`Sources/Models/ScreenshotFetcher.swift`（方案A 取最近截图）、`Sources/Networking/RecognitionClient.swift`、`ImagePreparer.swift`。
+- 数据/呈现：`Sources/Shared/Pass.swift`、`PassPresentation.swift`（计算属性，列表每渲染重算 5–6 次）、`JSONValue.swift`（`PassDateParser` 已记忆化）、`PassBrand.swift`（100 家品牌，`image` 已记忆化）、`PassType.swift`。
+- 自动化通道：`Sources/App/AutoCollect.swift`（剪贴板拾取 / 日历提醒静默导入 / 回到 App 自动钉 / 每日定时钉 / 导入拒绝去重）。
+- 锁屏：`Sources/Models/LiveActivityController.swift`、`Sources/Shared/PassActivityAttributes.swift`、`PassActivityIntents.swift`、`Widget/`。
+- App Intents 桥：`Sources/App/PassIntents.swift`（`AddPassIntent`，openAppWhenRun，仅 String/Bool 跨进程经 UserDefaults）。
+- 卡片墙：`Sources/Views/CardWall.swift`（round 38：TimelineView(.animation) 传送带 + 松手惯性 + 轻虚化）。
+- 其它：`PassStore`（持久化）、`PassReminders`、`PassEventKit`、`PassHistory`、`PassSearch`、`PassSeatMap`、`PassImport`、`TextSnapshot`。
+
+## 自主运行（round 41 起）
+- 用户已拍板：①形态=**无人值守定时任务**（qoder_cron，本机 local，id `0ffa13bb-01aa-4f70-bef2-c00135e2ad54`，cron `0 3 * * *` Asia/Shanghai，独立会话，Full Access）；②发版=**分级门禁**（CI 可验证的非 UI 改动 CI 全绿后自动合 main+暂存侧载包；UI/动效类绝不自动合，只留分支+预览+等真机点头）。
+- 运行协议见仓库内 `AUTONOMOUS_DEV.md`；每次定时运行先读它 + 本套状态文件做断点恢复。
+- 控制成本/暂停：让主对话用 qoder_cron disable/remove 该 id，或改 schedule 频率。通知落在该自动化自己的 Automations 会话，不回主对话。
