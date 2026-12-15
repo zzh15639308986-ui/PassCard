@@ -57,10 +57,16 @@ enum AutoCollect {
         set { defaults.set(Array(newValue), forKey: "rejectedImports") }
     }
 
-    static func rejectImportKey(_ key: String) {
-        var keys = rejectedImportKeys
-        keys.insert(key)
-        rejectedImportKeys = keys
+    /// One read-modify-write per batch: a multi-delete used to re-decode and
+    /// re-serialize the whole set once per pass, which is quadratic in the
+    /// number of passes removed.
+    static func rejectImportKeys(_ keys: [String]) {
+        guard !keys.isEmpty else { return }
+        var stored = rejectedImportKeys
+        let before = stored.count
+        stored.formUnion(keys)
+        guard stored.count != before else { return }
+        rejectedImportKeys = stored
     }
 
     static func isImportRejected(_ key: String) -> Bool {

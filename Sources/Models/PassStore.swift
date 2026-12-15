@@ -21,12 +21,17 @@ final class PassStore: ObservableObject {
 
     private let fileURL: URL
 
-    init() {
+    convenience init() {
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        let storeURL = directory.appendingPathComponent("PassCards", isDirectory: true)
-        try? FileManager.default.createDirectory(at: storeURL, withIntermediateDirectories: true)
-        self.fileURL = storeURL.appendingPathComponent("passes.json")
+        self.init(directory: directory.appendingPathComponent("PassCards", isDirectory: true))
+    }
+
+    /// Tests point this at a throwaway directory so they cannot read or
+    /// overwrite the real store.
+    init(directory: URL) {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        self.fileURL = directory.appendingPathComponent("passes.json")
         load()
     }
 
@@ -111,7 +116,8 @@ final class PassStore: ObservableObject {
         } catch {
             errors.append(error.localizedDescription)
         }
-        events.removeAll { AutoCollect.isImportRejected(PassImport.dedupeKey($0)) }
+        let rejected = AutoCollect.rejectedImportKeys
+        events.removeAll { rejected.contains(PassImport.dedupeKey($0)) }
         let fresh = PassImport.dedupe(events, against: passes)
         let added = importSchedule(events)
         await checkOffImportedReminders(fresh)
@@ -138,7 +144,8 @@ final class PassStore: ObservableObject {
         if PassEventKit.remindersAccessGranted() {
             events += (try? await PassEventKit.fetchUpcomingReminders()) ?? []
         }
-        events.removeAll { AutoCollect.isImportRejected(PassImport.dedupeKey($0)) }
+        let rejected = AutoCollect.rejectedImportKeys
+        events.removeAll { rejected.contains(PassImport.dedupeKey($0)) }
         guard !events.isEmpty else { return }
         let fresh = PassImport.dedupe(events, against: passes)
         let added = importSchedule(events)
@@ -239,11 +246,13 @@ final class PassStore: ObservableObject {
     func delete(ids: [UUID]) {
         let removing = Set(ids)
         PassReminders.cancel(ids: ids)
+        var rejected: [String] = []
         for pass in passes where removing.contains(pass.id) {
-            if let key = PassImport.key(of: pass) { AutoCollect.rejectImportKey(key) }
+            if let key = PassImport.key(of: pass) { rejected.append(key) }
             removeCover(id: pass.id)
             LiveActivityController.end(for: pass.id)
         }
+        AutoCollect.rejectImportKeys(rejected)
         passes.removeAll { removing.contains($0.id) }
         save()
     }
@@ -282,9 +291,7 @@ final class PassStore: ObservableObject {
     }
 
     func deleteAllCompleted() {
-        for pass in passes where pass.isCompleted {
-            if let key = PassImport.key(of: pass) { AutoCollect.rejectImportKey(key) }
-        }
+        AutoCollect.rejectImportKeys(passes.filter(\.isCompleted).compactMap { PassImport.key(of: $0) })
         passes.removeAll(where: \.isCompleted)
         save()
     }
