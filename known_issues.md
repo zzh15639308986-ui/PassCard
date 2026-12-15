@@ -11,6 +11,7 @@
   `Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.`
   同一 commit（`2bc142d`）在**分支 ref** 上两次 dispatch 都排上并三 job 全绿 → 纯属 macOS arm64 runner 容量，与代码无关。
   处置顺序：①rerun-failed-jobs（可能再次被取消）②对同一 ref 发新的 workflow_dispatch ③仍拿不到 main run 时，用**同一 commit sha** 的分支 run 产物暂存侧载包，并在版本记录里写明产物来自哪个 run。
+- **main 的 HEAD run 可能只是被容量取消而显示红色，别当成代码回归**：round 42 的文档提交 `a68ba63`（run `49653323050`，只改 .md）同样两个 macOS job 被取消、`backend-tests` 绿。判断标准永远是「发布那个 commit 的 run 是否三 job 全绿」——v1.0.1 的依据是 run `49651308115`（`2bc142d`，87 tests / 0 failures）。
 - 签名产物/日志下载需两步（NoRedirect 拿 302 Location，再无 auth 头 urlopen），否则 403。
 - 凭据：`git credential fill`（空格），token 用 `line.split('=',1)[1]` 解析；**绝不 `git credential reject`**（会清空 store，GCM 弹窗在云 VM 渲染不出）。
 
