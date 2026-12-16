@@ -20,11 +20,11 @@
 - [ ] 天气卡（⏸️ 暂停：Open-Meteo 国内网络不通，需用户自备 key 的国内天气 API）。
 
 ### C. 工程质量
-- [ ] 补自动化测试覆盖：**持久化/导入拒绝键已在 round 42 补上（6 个，81→87）**；仍缺识别管线（RecognitionClient 解码之外的错误路径）、AutoCollect 前台同步编排、LiveActivity 编排。
+- [ ] 补自动化测试覆盖：持久化/导入拒绝键 round 42 补（6 个，81→87）、拒绝键有界化 round 44 补（87→88）、**ImagePreparer 图像归一化 round 45 补（5 个，88→93）**；仍缺 `RecognitionClient` 网络错误映射（URLError→unreachable / 非 HTTP→decoding / 状态码→http，需先注入 URLSession 才可测，属结构改动）、AutoCollect 前台同步编排、LiveActivity 编排。
 - [ ] `NSAppTransportSecurity` 里的 `NSAllowsArbitraryLoads` 上架前必须删（见 known_issues）。
 - [ ] 研究同类优秀项目（Apple Wallet / 第三方 pass app）→ research_notes.md，对照补差距。
 
-## 本轮（round 44）实际动作
-- 选中 A 区 P3「拒绝键集合只增不减」（纯数据层、CI 可验证、不动 UI）：`AutoCollect.rejectedImportKeys` 改为插入有序数组 + 上限 `maxRejectedKeys=500`、超限淘汰最旧；`rejectImportKeys` 仍一次读改写/批、新键追加重复忽略再 trim；存储格式（`stringArray`）不变，旧数据免迁移。补 `testRejectKeysAreBoundedAndEvictOldest`。
-- 分支 `auto/r44-bounded-reject-keys`（commit `7bfd938`）dispatch run `49710317014` 三 job 全绿、实测 `Executed 88 tests, with 0 failures`，据此 fast-forward 合并到 main、打 tag `v1.0.3`、暂存侧载包 `喵卡-20261216-11-38.ipa`（3,220,172 B，取自该 run 产物）。
-- 回滚点 tag `pre-r44-20261216` = `f97c1a0`。
+## 本轮（round 45）实际动作
+- 先评估 A 区 P3「`PassStore.setField` 每次整文件 JSON 重写 → 防抖/合并写」：`setField` 是详情页人手速单次编辑、非循环热路径，文件就几十张卡编码毫秒级，**无实测瓶颈**；防抖反而引入「app 被杀前未落盘丢改动」风险并需耦合生命周期 → **判定不做**（先量再优化，不为零收益加风险）。
+- 改选 C 区最高价值安全增量：`ImagePreparer.prepare` 是识别链路唯一图像归一化点（每张截图/拍照/相册/封面图都过、v1.0.2 刚改过），却零测试 → 新增 `Tests/ImagePreparerTests.swift` 5 个纯图像契约用例（模拟器可跑、零行为变更、不加抽象）。
+- 分支 `auto/r45-imagepreparer-tests`（commit `0e58408`）dispatch run `49713053359` 三 job 全绿、实测 `Executed 93 tests, with 0 failures`，ff 合 main、tag `v1.0.4`、暂存 `喵卡-20261216-11-53.ipa`（3,220,181 B）。**纯测试版，app 二进制同 v1.0.3**。回滚点 tag `pre-r45-20261216` = `83542ba`。

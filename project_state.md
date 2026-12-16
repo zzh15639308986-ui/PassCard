@@ -19,7 +19,7 @@
 - **CI 绿 ≠ 真机可用**：UI/动效类改动只能在用户的 iPhone 上验证。round 29–38 的卡片墙滚动就是反复「CI 全绿但真机坏」。这是自主发版门禁的最大缺口。
 
 ## 当前稳定版本
-见 `stable_version.md`。**v1.0.3**：main `7bfd938`（tag `v1.0.3`），侧载包 `喵卡-20261216-11-38.ipa`（3,220,172 B），分支 dispatch CI run `49710317014` 三 job 全绿，**88 tests / 0 failures**（实测日志）。上一版 v1.0.2 = `e12caea`（87 tests）。
+见 `stable_version.md`。**v1.0.4**：main `0e58408`（tag `v1.0.4`），侧载包 `喵卡-20261216-11-53.ipa`（3,220,181 B，纯测试版、app 二进制同 v1.0.3），分支 dispatch CI run `49713053359` 三 job 全绿，**93 tests / 0 failures**（实测日志）。上一版 v1.0.3 = `7bfd938`（88 tests）。
 
 ## 核心模块地图
 - 识别入口：`Sources/Views/PassListView.swift`（`recognize(_:)`）、`Sources/Models/ScreenshotFetcher.swift`（方案A 取最近截图；round 43 起直接返回相册原始 data，不再自己压 JPEG）、`Sources/Networking/RecognitionClient.swift`、`ImagePreparer.swift`（**唯一归一化点**：HEIC/PNG→JPEG + 长边 1600 缩放 + jpeg 0.85）。

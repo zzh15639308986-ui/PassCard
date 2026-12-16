@@ -1,6 +1,15 @@
 # 当前稳定版本 · stable_version.md
 
-## v1.0.3（当前稳定，= round 44 产物，2026-12-16）
+## v1.0.4（当前稳定，= round 45 产物，2026-12-16）
+- **Git**：`main` @ `0e58408`，tag `v1.0.4`；本轮回滚检查点 tag `pre-r45-20261216` = `83542ba`。
+- **侧载包**：`喵卡-20261216-11-53.ipa`，3,220,181 B，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。**注：本轮纯测试改动，测试在独立 `PassCardTests` bundle、不进 ipa，故 app 二进制与 v1.0.3 完全一致**；11-53 是同源码的重新构建，装 11-38（v1.0.3）或 11-53 效果相同。
+- **CI**：分支 ref dispatch run `49713053359` 三 job 全绿（`ios-build-and-test` / `sideload-ipa` / `backend-tests`，无失败步骤）。
+- **测试**：**93 tests / 0 failures**（实测自 `ios-build-and-test` 日志 `Executed 93 tests, with 0 failures`；= 上版 88 + 本轮新增 5 个 `ImagePreparerTests`）。
+- **本轮改动（纯测试，无 app 代码变更）**：新增 `Tests/ImagePreparerTests.swift`，给识别链路唯一的图像归一化点 `ImagePreparer.prepare`（每张截图/拍照/相册/封面图都过它，v1.0.2 刚改过却零覆盖）补 5 个纯图像契约用例：超长边按 `maxDimension` 缩放并保持长宽比（3000×2000→1600×1067、2000²→1600²）、小于上限不放大（800×600 原尺寸）、恒输出 `image/jpeg`（小 PNG 也重编码，用 JPEG 魔数 FFD8FF 证明非透传）、非图像字节原样透传。
+- **质量门禁**：纯测试改动，无任何视觉/交互/app 行为变化 → 不触发「等真机点头」；既有 88 测试仍绿且 +5（88→93）；构建与打包正常；无新增严重错误；关键文件完整；版本记录完整。
+- **未决**：方案A 真机复验仍欠（round 39 起）；v1.0.2 的 OCR 输入画质提升仍待真机 + 后端实测识别准确率。
+
+## v1.0.3（= round 44 产物，2026-12-16）
 - **Git**：`main` @ `7bfd938`，tag `v1.0.3`；本轮回滚检查点 tag `pre-r44-20261216` = `f97c1a0`。
 - **侧载包**：`喵卡-20261216-11-38.ipa`，3,220,172 B，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。
 - **CI**：分支 ref dispatch run `49710317014` 三 job 全绿（`ios-build-and-test` / `sideload-ipa` / `backend-tests`，无失败步骤）；侧载包取自该 run 产物。main 为 fast-forward 合并，tree 与该 run 一致。
@@ -46,5 +55,6 @@
 
 ## 版本号规则（遵循指令）
 - 修 Bug → PATCH；加功能 → MINOR；重大架构变更 → MAJOR。
-- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、v1.0.2（round 43 方案A 截图去重复有损编码）、**v1.0.3（round 44 拒绝键集合有界化，当前稳定）**。
-- 下一个候选：`PassStore.setField` 每次整文件 JSON 重写 → 防抖/合并写（v1.0.4）；识别管线错误路径测试补强；新增功能 → v1.1.0。
+- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、v1.0.2（round 43 方案A 截图去重复有损编码）、v1.0.3（round 44 拒绝键集合有界化）、**v1.0.4（round 45 ImagePreparer 契约测试，纯测试、app 二进制同 v1.0.3，当前稳定）**。
+- **版本号补充规则**：纯测试/纯文档改动不改变 ipa 里的 app 二进制；为保留 main 绿状态 lineage 仍可打 PATCH tag，但要在记录里写明「app 同上一版」，避免误以为交付物变了。
+- 下一个候选：识别管线网络错误映射测试（需先给 `RecognitionClient` 注入 URLSession，属结构改动，评估收益后再定）；`PassStore.setField` 防抖写（**已评估：人手速单次编辑非热路径、无实测瓶颈、防抖引入丢改动风险 → 暂不做**）；新增功能 → v1.1.0。
