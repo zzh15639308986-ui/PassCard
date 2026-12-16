@@ -49,24 +49,47 @@ enum AutoCollect {
 
     // MARK: - Import rejection
 
+    /// Upper bound on stored reject keys. The set used to gain one permanent key
+    /// per deleted event and never shrank, so after years it reached thousands of
+    /// entries — bloating UserDefaults and making every import decode an ever
+    /// larger array. Evicting the oldest is safe: the import filter only tests keys
+    /// of *upcoming* events, and an evicted key belongs to a past event that is
+    /// never re-fetched, so it can never be wrongly re-imported.
+    static let maxRejectedKeys = 500
+
     /// Dedupe keys of event passes the user deleted. Without this, deleting a
     /// 节气 pass is pointless: the next silent import pulls it straight back
     /// from the calendar. Delete once = never auto-collected again.
+    /// Exposed as a Set for O(1) membership tests on the import side; stored as an
+    /// insertion-ordered array (oldest first) so eviction drops the oldest.
     static var rejectedImportKeys: Set<String> {
-        get { Set(defaults.stringArray(forKey: "rejectedImports") ?? []) }
-        set { defaults.set(Array(newValue), forKey: "rejectedImports") }
+        Set(rejectedImportList)
+    }
+
+    private static var rejectedImportList: [String] {
+        get { defaults.stringArray(forKey: "rejectedImports") ?? [] }
+        set { defaults.set(newValue, forKey: "rejectedImports") }
     }
 
     /// One read-modify-write per batch: a multi-delete used to re-decode and
     /// re-serialize the whole set once per pass, which is quadratic in the
-    /// number of passes removed.
+    /// number of passes removed. New keys are appended (repeats ignored, so
+    /// re-deleting the same pass cannot churn the array), then the list is trimmed
+    /// to the most recent `maxRejectedKeys`.
     static func rejectImportKeys(_ keys: [String]) {
         guard !keys.isEmpty else { return }
-        var stored = rejectedImportKeys
-        let before = stored.count
-        stored.formUnion(keys)
-        guard stored.count != before else { return }
-        rejectedImportKeys = stored
+        var list = rejectedImportList
+        let present = Set(list)
+        var added = false
+        for key in keys where !present.contains(key) {
+            list.append(key)
+            added = true
+        }
+        guard added else { return }
+        if list.count > maxRejectedKeys {
+            list.removeFirst(list.count - maxRejectedKeys)
+        }
+        rejectedImportList = list
     }
 
     static func isImportRejected(_ key: String) -> Bool {

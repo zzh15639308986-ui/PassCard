@@ -154,4 +154,25 @@ final class PassStorePersistenceTests: XCTestCase {
         events.removeAll { rejected.contains(PassImport.dedupeKey($0)) }
         XCTAssertEqual(events, [freshEvent])
     }
+
+    @MainActor
+    func testRejectKeysAreBoundedAndEvictOldest() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.stringArray(forKey: "rejectedImports")
+        defer { restoreRejections(saved) }
+        defaults.removeObject(forKey: "rejectedImports")
+
+        let cap = AutoCollect.maxRejectedKeys
+        let overflow = cap + 10
+        AutoCollect.rejectImportKeys((0..<overflow).map { "k\($0)" })
+
+        XCTAssertEqual(AutoCollect.rejectedImportKeys.count, cap,
+                       "拒绝键必须有上限，否则只增不减迟早撑爆 UserDefaults")
+        // Oldest 10 evicted; everything from k10 up retained.
+        XCTAssertFalse(AutoCollect.isImportRejected("k0"))
+        XCTAssertFalse(AutoCollect.isImportRejected("k9"))
+        XCTAssertTrue(AutoCollect.isImportRejected("k10"),
+                      "淘汰只丢最旧的，较新的键必须仍在")
+        XCTAssertTrue(AutoCollect.isImportRejected("k\(overflow - 1)"))
+    }
 }
