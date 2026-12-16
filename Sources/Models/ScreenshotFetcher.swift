@@ -1,5 +1,5 @@
 import Photos
-import UIKit
+import Foundation
 
 /// 方案A：双击背面唤起 App 后，自动取「相册里最近一张系统截图」的图像数据，
 /// 直接送进识别管线，省掉手动进相册选图那一步。
@@ -8,7 +8,7 @@ import UIKit
 /// 取不到（没授权 / 没有截图 / 读取失败）就返回 nil，调用方回退到手动选图。
 enum ScreenshotFetcher {
 
-    /// 最近一张截图的 JPEG 数据；任何取不到的情况返回 nil。
+    /// 最近一张截图的原始图像数据；任何取不到的情况返回 nil。
     @MainActor
     static func latestScreenshotData() async -> Data? {
         guard await ensureAccess() else { return nil }
@@ -40,7 +40,9 @@ enum ScreenshotFetcher {
         }
     }
 
-    /// 取原图数据并统一转成 JPEG（HEIC 也转，后端按 JPEG 收）。
+    /// 取相册里的原图数据。规范化（HEIC/PNG → JPEG、按长边缩放）统一交给下游
+    /// ImagePreparer 做，这里不再多压一道 JPEG——系统截图本是无损 PNG，提前转
+    /// 0.9 有损只会在 OCR 之前白白劣化文字，且与 ImagePreparer 的编码重复。
     private static func imageData(of asset: PHAsset) async -> Data? {
         await withCheckedContinuation { continuation in
             var resumed = false
@@ -55,12 +57,7 @@ enum ScreenshotFetcher {
                     continuation.resume(returning: nil)
                     return
                 }
-                if let image = UIImage(data: data),
-                   let jpeg = image.jpegData(compressionQuality: 0.9) {
-                    continuation.resume(returning: jpeg)
-                } else {
-                    continuation.resume(returning: data)
-                }
+                continuation.resume(returning: data)
             }
         }
     }
