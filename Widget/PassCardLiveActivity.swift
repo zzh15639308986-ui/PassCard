@@ -21,7 +21,7 @@ struct PassCardLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    countdownView(context.state, alignment: .trailing)
+                    countdownView(context.state, alignment: .trailing, isOver: isOver(context))
                 }
                 DynamicIslandExpandedRegion(.center) {
                     if context.state.isRoute {
@@ -51,7 +51,14 @@ struct PassCardLiveActivity: Widget {
                 Image(systemName: context.state.symbolName)
                     .font(.system(size: 14, weight: .semibold))
             } compactTrailing: {
-                if let start = context.state.countdownStart, let end = context.state.countdownEnd {
+                if isOver(context) {
+                    Text("已过期")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: 62)
+                } else if let start = context.state.countdownStart, let end = context.state.countdownEnd {
                     // 「54:36:12」这种带秒的倒计时比灵动岛的紧凑位宽，系统会
                     // 把岛拉成整条横幅；限宽缩放后岛保持正常大小。
                     Text(timerInterval: start...end, countsDown: true, showsHours: true)
@@ -80,6 +87,7 @@ struct PassCardLiveActivity: Widget {
         let state = context.state
         let type = PassType(rawValue: context.attributes.typeRaw) ?? .unknown
         let brand = PassBrand.byAsset(state.brand) ?? PassBrand.match(state.brand)
+        let over = isOver(context)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
                 if let brand, let image = brand.image {
@@ -127,14 +135,15 @@ struct PassCardLiveActivity: Widget {
 
                 Spacer(minLength: 8)
 
-                countdownView(state, alignment: .trailing)
+                countdownView(state, alignment: .trailing, isOver: over)
             }
             actionButtons(context)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        // 品牌命中时整张锁屏卡跟着品牌色走，否则保持类型色。
-        .activityBackgroundTint(brand?.tint ?? type.tint)
+        // 时间已过后整张锁屏卡褪成中性灰，和仍在倒计时的彩色卡区分开；
+        // 品牌命中时彩色卡跟着品牌色走，否则保持类型色。
+        .activityBackgroundTint(over ? Color(white: 0.30) : (brand?.tint ?? type.tint))
         .activitySystemActionForegroundColor(.white)
     }
 
@@ -197,10 +206,30 @@ struct PassCardLiveActivity: Widget {
         .minimumScaleFactor(0.7)
     }
 
+    /// An activity is "over" once its event time has passed (the live countdown
+    /// has nothing left to count and would just freeze at 00:00:00), or once the
+    /// system flags it stale for lack of updates. Either way the running timer
+    /// is a lie, so the card drops to a muted 已过期 state instead.
+    private func isOver(_ context: ActivityViewContext<PassActivityAttributes>) -> Bool {
+        if context.isStale { return true }
+        if let end = context.state.countdownEnd { return end <= Date() }
+        return false
+    }
+
     @ViewBuilder
     private func countdownView(_ state: PassActivityAttributes.ContentState,
-                               alignment: HorizontalAlignment) -> some View {
-        if let start = state.countdownStart, let end = state.countdownEnd {
+                               alignment: HorizontalAlignment,
+                               isOver: Bool) -> some View {
+        if isOver {
+            VStack(alignment: alignment, spacing: 2) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+                Text("已过期")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+        } else if let start = state.countdownStart, let end = state.countdownEnd {
             VStack(alignment: alignment, spacing: 1) {
                 if let verb = state.countdownVerb {
                     Text("距\(verb)")

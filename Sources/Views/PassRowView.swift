@@ -3,6 +3,8 @@ import SwiftUI
 @MainActor
 struct PassRowView: View {
     let pass: Pass
+    /// 已过期分组的行压暗显示，但仍可点开、左滑核销。
+    var dimmed: Bool = false
     /// Rows present the detail as a glass sheet from the list, so navigation
     /// is the list's job, not a NavigationLink's.
     var onSelect: () -> Void
@@ -16,7 +18,7 @@ struct PassRowView: View {
         }
         .buttonStyle(.plain)
         .padding(.vertical, 2)
-        .opacity(pass.isCompleted ? 0.6 : 1)
+        .opacity((pass.isCompleted || dimmed) ? 0.55 : 1)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
                 remove()

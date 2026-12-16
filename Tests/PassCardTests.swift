@@ -878,6 +878,40 @@ final class PassCardTests: XCTestCase {
         XCTAssertNil(PassBuckets.bucket(for: completed, now: now))
     }
 
+    /// The whole 已过期 bucket rests on this asymmetry: presentation.countdownEnd
+    /// runs every date through futureDate(), which nils out a past date so live
+    /// countdowns never run backwards — so it cannot signal "already over".
+    /// anchorDate mirrors the same per-type field but keeps the past value.
+    func testAnchorDateSurvivesPastWhereCountdownEndDoesNot() throws {
+        let past = try makePass("train", #"{"train_no":"G1","depart_at":"2020-01-01T08:00:00"}"#)
+        XCTAssertNil(past.presentation.countdownEnd, "过去的时间应被 futureDate 清成 nil")
+        XCTAssertNotNil(past.anchorDate, "anchorDate 必须保留过去的时间，否则无法判定已过期")
+
+        // voucher 的锚点是 expires_at，不是 start_at——必须和 countdown 字段一致。
+        let voucher = try makePass("voucher", #"{"code":"V","expires_at":"2020-06-01T00:00:00"}"#)
+        XCTAssertNotNil(voucher.anchorDate)
+
+        // A future date is kept by both paths.
+        let future = try makePass("train", #"{"train_no":"G2","depart_at":"2099-01-01T08:00:00"}"#)
+        XCTAssertNotNil(future.anchorDate)
+        XCTAssertNotNil(future.presentation.countdownEnd)
+    }
+
+    func testBucketsFlagPastEventsAsExpired() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000) // 2027-01-15T05:20:00Z
+        // Five days clear the same-day boundary in every timezone, so these
+        // assertions hold no matter which tz the CI runner uses.
+        let departed = try makePass("train", #"{"train_no":"G9","depart_at":"2027-01-10T08:00:00"}"#)
+        XCTAssertEqual(PassBuckets.bucket(for: departed, now: now), .expired)
+
+        let lapsed = try makePass("voucher", #"{"code":"V2","expires_at":"2027-01-01T00:00:00"}"#)
+        XCTAssertEqual(PassBuckets.bucket(for: lapsed, now: now), .expired)
+
+        // A voucher with no date has no anchor — it stays 随时, not 已过期.
+        let undated = try makePass("voucher", #"{"code":"V1"}"#)
+        XCTAssertEqual(PassBuckets.bucket(for: undated, now: now), .anytime)
+    }
+
     func testDurationTextFormatsHoursAndMinutes() {
         XCTAssertEqual(PassDuration.text(minutes: 268), "4小时28分")
         XCTAssertEqual(PassDuration.text(minutes: 45), "45分")

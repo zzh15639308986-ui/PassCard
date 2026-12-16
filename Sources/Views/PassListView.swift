@@ -149,6 +149,7 @@ struct PassListView: View {
         let today = active.filter { PassBuckets.bucket(for: $0) == .today }
         let anytime = active.filter { PassBuckets.bucket(for: $0) == .anytime }
         let later = active.filter { PassBuckets.bucket(for: $0) == .later }
+        let expired = active.filter { PassBuckets.bucket(for: $0) == .expired }
         return List {
             if let next = nextUpcoming {
                 Section {
@@ -160,6 +161,8 @@ struct PassListView: View {
             bucketSection("今天", today)
             bucketSection("随时", anytime)
             bucketSection("以后", later)
+            bucketSection("已过期", expired, dimmed: true,
+                          footer: "时间已过的凭证会归到这里，左滑即可核销。")
         }
         .listStyle(.insetGrouped)
     }
@@ -216,11 +219,12 @@ struct PassListView: View {
     /// 浮屏's list buckets by when the event happens (今天/随时/以后) with a
     /// count on the header, instead of a plain active/completed split.
     @ViewBuilder
-    private func bucketSection(_ name: String, _ passes: [Pass]) -> some View {
+    private func bucketSection(_ name: String, _ passes: [Pass],
+                               dimmed: Bool = false, footer: String? = nil) -> some View {
         if !passes.isEmpty {
             Section {
                 ForEach(passes) { pass in
-                    row(pass)
+                    row(pass, dimmed: dimmed)
                 }
             } header: {
                 HStack {
@@ -230,12 +234,16 @@ struct PassListView: View {
                         .foregroundStyle(.tertiary)
                         .monospacedDigit()
                 }
+            } footer: {
+                if let footer {
+                    Text(footer)
+                }
             }
         }
     }
 
-    private func row(_ pass: Pass) -> some View {
-        PassRowView(pass: pass) {
+    private func row(_ pass: Pass, dimmed: Bool = false) -> some View {
+        PassRowView(pass: pass, dimmed: dimmed) {
             detailItem = PassDetailItem(id: pass.id)
         }
     }

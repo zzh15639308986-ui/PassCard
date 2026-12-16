@@ -57,13 +57,18 @@ enum PassTimeBucket: String, Equatable {
     case today
     case later
     case anytime
+    case expired
 }
 
 enum PassBuckets {
     static func bucket(for pass: Pass, now: Date = Date(), calendar: Calendar = .current) -> PassTimeBucket? {
         guard !pass.isCompleted else { return nil }
-        guard let event = pass.presentation.countdownEnd else { return .anytime }
-        return calendar.isDate(event, inSameDayAs: now) ? .today : .later
+        // anchorDate survives a past date (unlike the future-only
+        // presentation.countdownEnd), so a departed train or lapsed voucher is
+        // pulled out into 已过期 instead of hiding among the undated 随时 passes.
+        guard let anchor = pass.anchorDate else { return .anytime }
+        if calendar.isDate(anchor, inSameDayAs: now) { return .today }
+        return anchor < now ? .expired : .later
     }
 }
 

@@ -224,6 +224,29 @@ extension Pass {
         }
     }
 
+    /// The pass's own temporal anchor, kept whether it is in the past or the
+    /// future. `presentation.countdownEnd` deliberately drops past dates (via
+    /// `futureDate`) so live countdowns never run backwards — but that also
+    /// means an expired ticket and an undated voucher both look "dateless" to
+    /// the list. This mirrors the exact field each type counts down to, without
+    /// the future-only filter, so `PassBuckets` can tell "already over" apart
+    /// from "never had a date".
+    var anchorDate: Date? {
+        let f = fields
+        switch type {
+        case .pickupFood: return f.date("pickup_by")
+        case .pickupParcel: return f.date("expires_at")
+        case .train: return f.date("depart_at")
+        case .flight: return f.firstDate("boarding_time", "depart_at")
+        case .movie, .show: return f.date("start_at")
+        case .ride: return f.date("ride_at")
+        case .voucher: return f.date("expires_at")
+        case .subscription: return f.date("next_charge_at")
+        case .event: return f.date("start_at")
+        case .unknown: return nil
+        }
+    }
+
     private func route(from: String?, to: String?, fallback: String) -> String {
         switch (from, to) {
         case (let origin?, let destination?): return "\(origin) → \(destination)"
