@@ -65,11 +65,18 @@ struct RecognitionClient {
     /// Two model calls plus a possible repair round; the upstream model is the
     /// slow part, not the network.
     var timeout: TimeInterval = 90
+    /// Injected so the transport contract — status code to error mapping,
+    /// headers, body — is testable without a backend reachable on the LAN.
+    var session: URLSession = .shared
 
-    init(baseURL: URL, timeout: TimeInterval = 90, token: String = "") {
+    init(baseURL: URL,
+         timeout: TimeInterval = 90,
+         token: String = "",
+         session: URLSession = .shared) {
         self.baseURL = baseURL
         self.timeout = timeout
         self.token = token
+        self.session = session
     }
 
     static func current() throws -> RecognitionClient {
@@ -89,7 +96,7 @@ struct RecognitionClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await session.data(for: request)
         } catch let error as URLError {
             throw RecognitionError.unreachable(error.localizedDescription)
         }
@@ -118,7 +125,7 @@ struct RecognitionClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await session.data(for: request)
         } catch let error as URLError {
             throw RecognitionError.unreachable(error.localizedDescription)
         }
