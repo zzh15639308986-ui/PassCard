@@ -1,6 +1,16 @@
 # 当前稳定版本 · stable_version.md
 
-## v1.0.2（当前稳定，= round 43 产物，2026-12-16）
+## v1.0.3（当前稳定，= round 44 产物，2026-12-16）
+- **Git**：`main` @ `7bfd938`，tag `v1.0.3`；本轮回滚检查点 tag `pre-r44-20261216` = `f97c1a0`。
+- **侧载包**：`喵卡-20261216-11-38.ipa`，3,220,172 B，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。
+- **CI**：分支 ref dispatch run `49710317014` 三 job 全绿（`ios-build-and-test` / `sideload-ipa` / `backend-tests`，无失败步骤）；侧载包取自该 run 产物。main 为 fast-forward 合并，tree 与该 run 一致。
+- **测试**：**88 tests / 0 failures**（实测自 `ios-build-and-test` 日志 `Executed 88 tests, with 0 failures`；= 上版 87 + 本轮新增 `testRejectKeysAreBoundedAndEvictOldest`）。
+- **本轮改动（全部非 UI）**：`AutoCollect.rejectedImportKeys` 由「只增不减的 Set」改为「插入有序数组 + 上限 `maxRejectedKeys=500`，超限淘汰最旧」。`rejectImportKeys` 仍一次读改写/批，新键追加、重复忽略，再 trim 到最近 N 条；`rejectedImportKeys` 仍暴露为 Set 供导入侧 O(1) 命中。存储格式（`stringArray`）不变，旧数据无需迁移。
+- **质量理由**：每删一条日程永久追加一个 dedupe key，几年后到几千条 → 撑大 UserDefaults + 每次导入全量解码越来越大的数组。淘汰最旧是安全的：导入过滤只检验「即将发生」事件的 key，被淘汰的旧 key 属于已过去、不会再被拉取的事件，不会被错误重新导入。
+- **质量门禁**：纯数据层改动，无任何视觉/交互变化 → 不触发「等真机点头」；既有测试全绿且 +1（87→88）；构建与打包正常；无新增严重错误；关键文件完整；版本记录完整。
+- **未决**：方案A 真机复验仍欠（round 39 起）；v1.0.2 的 OCR 输入画质提升仍待真机 + 后端实测识别准确率。
+
+## v1.0.2（= round 43 产物，2026-12-16）
 - **Git**：`main` @ `e12caea`，tag `v1.0.2`；本轮回滚检查点 tag `pre-r43-20261216` = `296fc2e`。
 - **侧载包**：`喵卡-20261216-11-09.ipa`，3,219,804 B，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。
 - **CI**：分支 ref dispatch run `49706247451` 三 job 全绿（`backend-tests` / `ios-build-and-test` / `sideload-ipa`，无失败步骤）；侧载包即取自该 run 产物。main 为 fast-forward 合并，tree 与该 run 完全一致。
@@ -36,5 +46,5 @@
 
 ## 版本号规则（遵循指令）
 - 修 Bug → PATCH；加功能 → MINOR；重大架构变更 → MAJOR。
-- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、**v1.0.2（round 43 方案A 截图去重复有损编码 + ci paths-ignore，当前稳定）**。
-- 下一个候选：拒绝键集合上限 / `PassStore.setField` 防抖写 / 识别管线错误路径测试 → v1.0.3；新增功能 → v1.1.0。
+- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、v1.0.2（round 43 方案A 截图去重复有损编码）、**v1.0.3（round 44 拒绝键集合有界化，当前稳定）**。
+- 下一个候选：`PassStore.setField` 每次整文件 JSON 重写 → 防抖/合并写（v1.0.4）；识别管线错误路径测试补强；新增功能 → v1.1.0。

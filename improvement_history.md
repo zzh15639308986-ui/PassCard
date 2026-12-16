@@ -23,6 +23,7 @@
 | 40 | 398f398(+67b7daf) | 性能 | **日期解析 + 品牌图标记忆化**（NSCache，跨时区失效）；计时探针量完即撤 | 实测 514.5x，82 测试 0 失败，全绿 |
 | 42 | 2bc142d | 性能/测试 | **导入拒绝键批量写**：删 n 张卡从 n 次「读整个数组→建 Set→写回」改为 1 次；`importFromSystem`/`autoImportFromSystem` 的拒绝过滤只读一次集合；`PassStore` 加 `init(directory:)` 做测试隔离，补 6 个持久化/拒绝键正确性测试 | 实测写 **349.9x**（400 键 258.95ms→0.74ms）、读 **48.7x**（60 事件/400 键 7.02ms→0.14ms）；**87 tests / 0 failures** |
 | 43 | e12caea | 质量 | **方案A 截图去重复有损编码**：`ScreenshotFetcher.imageData` 不再 `UIImage→jpegData(0.9)`，直接返回相册原始 data，HEIC/PNG→JPEG+缩放统一由下游 `ImagePreparer` 单次做（OCR 前少一代有损）；去冗余 `import UIKit`（改 `import Foundation`） | 分支 dispatch run `49706247451` 三 job 全绿；87 tests（未改测试文件，沿用） |
+| 44 | 7bfd938 | 性能/测试 | **拒绝键集合有界化**：`rejectedImportKeys` 由只增不减的 Set 改为插入有序数组 + 上限 `maxRejectedKeys=500`、超限淘汰最旧（安全：导入只检验即将发生事件的 key，旧 key 属已过去事件不再拉取）；存储格式不变免迁移；补 `testRejectKeysAreBoundedAndEvictOldest` | 分支 dispatch run `49710317014` 三 job 全绿；**88 tests / 0 failures**（实测日志 `Executed 88 tests`） |
 
 ## 沉淀的硬教训
 1. iOS 17 无平滑编程滚动 API；卡片墙最终解 = TimelineView 传送带 + DragGesture + 取模无缝。
