@@ -225,10 +225,12 @@ final class RecognitionClientTests: XCTestCase {
 
     func testCheckHealthFallsBackToConnectedWhenPayloadCarriesNoModel() async throws {
         reply(200, #"{"status":"ok"}"#, path: "healthz")
-        XCTAssertEqual(try await client().checkHealth(), "已连接")
+        let noModel = try await client().checkHealth()
+        XCTAssertEqual(noModel, "已连接")
 
         reply(200, "ok", path: "healthz")
-        XCTAssertEqual(try await client().checkHealth(), "已连接")
+        let notJSON = try await client().checkHealth()
+        XCTAssertEqual(notJSON, "已连接")
     }
 
     func testCheckHealthMapsNon200ToHTTPError() async throws {
