@@ -12,17 +12,17 @@
 - Swift 5.0，部署目标 **iOS 17.0**（`project.yml`，MARKETING_VERSION 0.1.0）。
   - 注意：`scrollPosition(y:)` / `ScrollPosition` / `onScrollGeometryChange` 是 **iOS 18 only**，本项目用不了。
 - 由 XcodeGen（`project.yml`）生成工程。
-- CI：**GitHub Actions**（`.github/workflows/ci.yml`），3 个 job：`ios-build-and-test`（macOS，跑 Swift 单测）、`sideload-ipa`（产出可侧载 `PassCard-unsigned-ipa`）、`backend-tests`。推 main 自动触发。
+- CI：**GitHub Actions**（`.github/workflows/ci.yml`），3 个 job：`ios-build-and-test`（macOS，跑 Swift 单测）、`sideload-ipa`（产出可侧载 `PassCard-unsigned-ipa`）、`backend-tests`。推 main 自动触发。（想加 `paths-ignore` 让纯文档 push 跳过 macOS，但当前 PAT 无 `workflow` scope、推不了 `ci.yml`，见 `known_issues.md`。）
 
 ## 构建/验证的现实约束（关键）
 - **本机是 Windows，没有 macOS/Xcode/模拟器/设备** → 任何编译、单测、打包都只能在 CI 上跑；本地无法「运行当前程序建立基准」。
 - **CI 绿 ≠ 真机可用**：UI/动效类改动只能在用户的 iPhone 上验证。round 29–38 的卡片墙滚动就是反复「CI 全绿但真机坏」。这是自主发版门禁的最大缺口。
 
 ## 当前稳定版本
-见 `stable_version.md`。**v1.0.1**：main `2bc142d`（tag `v1.0.1`），侧载包 `喵卡-20261216-05-33.ipa`（3,219,955 B），main CI run `49651308115` 三 job 全绿，**87 tests / 0 failures**。上一版 v1.0.0 = `67b7daf`（81 tests）。
+见 `stable_version.md`。**v1.0.2**：main `e12caea`（tag `v1.0.2`），侧载包 `喵卡-20261216-11-09.ipa`（3,219,804 B），分支 dispatch CI run `49706247451` 三 job 全绿，**87 tests / 0 failures**（未改测试文件，沿用）。上一版 v1.0.1 = `2bc142d`（87 tests）。
 
 ## 核心模块地图
-- 识别入口：`Sources/Views/PassListView.swift`（`recognize(_:)`）、`Sources/Models/ScreenshotFetcher.swift`（方案A 取最近截图）、`Sources/Networking/RecognitionClient.swift`、`ImagePreparer.swift`。
+- 识别入口：`Sources/Views/PassListView.swift`（`recognize(_:)`）、`Sources/Models/ScreenshotFetcher.swift`（方案A 取最近截图；round 43 起直接返回相册原始 data，不再自己压 JPEG）、`Sources/Networking/RecognitionClient.swift`、`ImagePreparer.swift`（**唯一归一化点**：HEIC/PNG→JPEG + 长边 1600 缩放 + jpeg 0.85）。
 - 数据/呈现：`Sources/Shared/Pass.swift`、`PassPresentation.swift`（计算属性，列表每渲染重算 5–6 次）、`JSONValue.swift`（`PassDateParser` 已记忆化）、`PassBrand.swift`（100 家品牌，`image` 已记忆化）、`PassType.swift`。
 - 自动化通道：`Sources/App/AutoCollect.swift`（剪贴板拾取 / 日历提醒静默导入 / 回到 App 自动钉 / 每日定时钉 / 导入拒绝去重；round 42 起拒绝键走 `rejectImportKeys(_:)` 一次批量读改写）。
 - 锁屏：`Sources/Models/LiveActivityController.swift`、`Sources/Shared/PassActivityAttributes.swift`、`PassActivityIntents.swift`、`Widget/`。

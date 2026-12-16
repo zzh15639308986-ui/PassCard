@@ -9,7 +9,7 @@
 ## 候选优化（按收益/风险）
 ### A. 性能（P2/P3，round 40 顺延）
 - [ ] **P2 卡片墙每帧 ~200 卡重建 + 每卡阴影** —— 仅当真机实测卡顿时才动；动前必出预览（脆弱、用户精调过）。可能手段：`catalogue.prefix(N)` 限流、把阴影换成预渲染、`drawingGroup()`。
-- [ ] P3 方案A 双次有损 JPEG（PHImageManager 出图再 jpegData）→ 直接取原始 data 或单次编码。
+- [x] ~~P3 方案A 双次有损 JPEG（PHImageManager 出图再 jpegData）~~ **round 43 已做**：`ScreenshotFetcher` 直接返回相册原始 data，HEIC/PNG→JPEG+缩放统一交 `ImagePreparer` 单次做（commit `e12caea`，分支 run `49706247451` 三 job 全绿）。
 - [ ] P3 `PassStore.setField` 每次整文件 JSON 重写 → 防抖/合并写。
 - [x] ~~P3 删除时 `rejectImportKey` O(n²)（读整个 Set→insert→写回）→ 增量。~~ **round 42 已做**：`AutoCollect.rejectImportKeys(_:)` 批量一次读改写，`delete(ids:)`/`deleteAllCompleted()` 改用；导入过滤改为一次读集合。实测写 349.9x、读 48.7x（CI 日志）。
 - [ ] **P3 拒绝键集合只增不减**：每删一条日程就往 `rejectedImports` 永久追加一个键，几年后会到几千条（UserDefaults 体积 + 每次导入一次全量解码）。候选：按写入顺序保留最近 N 条（需要存时间戳）或改成每键一个布尔项。**纯数据层、CI 可验证**，适合下一轮自主做。
@@ -24,7 +24,7 @@
 - [ ] `NSAppTransportSecurity` 里的 `NSAllowsArbitraryLoads` 上架前必须删（见 known_issues）。
 - [ ] 研究同类优秀项目（Apple Wallet / 第三方 pass app）→ research_notes.md，对照补差距。
 
-## 本轮（round 42）实际动作
-- 选中 A 区 P3「删除时拒绝键 O(n²)」（纯数据层、CI 可验证、不动 UI）+ C 区测试补强，一起做：批量写 API、导入过滤一次读集合、`PassStore.init(directory:)` 测试隔离、6 个新测试 + 1 个计时探针（量完即撤）。
-- 分支 `auto/r42-reject-key-batching` 两次 dispatch 全绿（含探针的 88 tests 与撤探针后的 87 tests），据此快进合并到 main `2bc142d`。
-- main ref 的 macOS job 连续三次被 runner 容量取消（见 known_issues），侧载包改由**同一 commit** 的分支 run 产物暂存。
+## 本轮（round 43）实际动作
+- 选中 A 区 P3「方案A 双次有损 JPEG」（纯识别数据层、CI 可验证、不动 UI）：删掉 `ScreenshotFetcher.imageData` 里多余的 `UIImage→jpegData(0.9)`，直接返回相册原始 data；HEIC/PNG→JPEG 与长边缩放统一由 `ImagePreparer.prepare` 单次完成。（想顺带给 `ci.yml` 加 `paths-ignore`，但 PAT 无 `workflow` scope 推不上，未落地，见 known_issues。）
+- 分支 `auto/r43-screenshot-single-encode`（commit `e12caea`）dispatch run `49706247451` 三 job 全绿，据此 fast-forward 合并到 main、打 tag `v1.0.2`、暂存侧载包 `喵卡-20261216-11-09.ipa`（3,219,804 B，取自该 run 产物）。
+- 回滚点 tag `pre-r43-20261216` = `296fc2e`。

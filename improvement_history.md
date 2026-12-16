@@ -22,6 +22,7 @@
 | 39 | 654bca7 | 新功能 | **方案A**：双击背面自动取最近系统截图 OCR（ScreenshotFetcher），删手动选图步 | 全绿；真机复验欠 |
 | 40 | 398f398(+67b7daf) | 性能 | **日期解析 + 品牌图标记忆化**（NSCache，跨时区失效）；计时探针量完即撤 | 实测 514.5x，82 测试 0 失败，全绿 |
 | 42 | 2bc142d | 性能/测试 | **导入拒绝键批量写**：删 n 张卡从 n 次「读整个数组→建 Set→写回」改为 1 次；`importFromSystem`/`autoImportFromSystem` 的拒绝过滤只读一次集合；`PassStore` 加 `init(directory:)` 做测试隔离，补 6 个持久化/拒绝键正确性测试 | 实测写 **349.9x**（400 键 258.95ms→0.74ms）、读 **48.7x**（60 事件/400 键 7.02ms→0.14ms）；**87 tests / 0 failures** |
+| 43 | e12caea | 质量 | **方案A 截图去重复有损编码**：`ScreenshotFetcher.imageData` 不再 `UIImage→jpegData(0.9)`，直接返回相册原始 data，HEIC/PNG→JPEG+缩放统一由下游 `ImagePreparer` 单次做（OCR 前少一代有损）；去冗余 `import UIKit`（改 `import Foundation`） | 分支 dispatch run `49706247451` 三 job 全绿；87 tests（未改测试文件，沿用） |
 
 ## 沉淀的硬教训
 1. iOS 17 无平滑编程滚动 API；卡片墙最终解 = TimelineView 传送带 + DragGesture + 取模无缝。
@@ -31,3 +32,4 @@
 5. 量完即撤昂贵计时测试，留廉价正确性测试当门禁（round 40、42 两次都这么做，数字都来自 CI 真实日志）。
 6. 分支 ref 用 `workflow_dispatch` 就能跑 CI（push 只对 main/master 触发）；`git branch` 推送本身不会跑 CI。
 7. macOS arm64 runner 容量不足时 job 会在 queued/in_progress 阶段被直接取消，注解写「not acquired by Runner of type hosted」——**不是代码错**，rerun-failed-jobs 可能再次被取消，改用新的 dispatch 重试；同一 commit 在分支 ref 上往往能排上。
+8. 识别链路里图像编码只能有**一个归一化点**（`ImagePreparer`）；上游若再压一道有损 JPEG，纯属在 OCR 之前多劣化一代文字，且与下游编码重复（round 43 删掉 `ScreenshotFetcher` 的 `jpegData(0.9)`）。

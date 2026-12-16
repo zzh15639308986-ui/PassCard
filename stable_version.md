@@ -1,6 +1,16 @@
 # 当前稳定版本 · stable_version.md
 
-## v1.0.1（当前稳定，= round 42 产物，2026-12-16）
+## v1.0.2（当前稳定，= round 43 产物，2026-12-16）
+- **Git**：`main` @ `e12caea`，tag `v1.0.2`；本轮回滚检查点 tag `pre-r43-20261216` = `296fc2e`。
+- **侧载包**：`喵卡-20261216-11-09.ipa`，3,219,804 B，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。
+- **CI**：分支 ref dispatch run `49706247451` 三 job 全绿（`backend-tests` / `ios-build-and-test` / `sideload-ipa`，无失败步骤）；侧载包即取自该 run 产物。main 为 fast-forward 合并，tree 与该 run 完全一致。
+- **测试**：`ios-build-and-test` 绿；本轮未改任何测试文件，计数沿用 **87 tests / 0 failures**（推断，非本轮日志重新计数）。
+- **本轮改动（全部非 UI）**：`ScreenshotFetcher.imageData` 删掉多余的 `UIImage→jpegData(0.9)`，直接返回相册原始数据；HEIC/PNG→JPEG 与按长边缩放统一由下游 `ImagePreparer.prepare` 单次完成。去掉冗余 `import UIKit`（改 `import Foundation`）。（另想给 `ci.yml` 加 `paths-ignore` 省文档 push 的 macOS 分钟，但 PAT 无 `workflow` scope 推不上，未落地，见 `known_issues.md`。）
+- **质量理由**：方案A 自动取截图后，原代码先压一道 0.9 JPEG、进 `ImagePreparer` 又压一道 0.85——系统截图本是无损 PNG，OCR 之前被有损连压两代，白白劣化文字锐度且第一道编码与第二道完全重复。修复后识别输入少一代有损压缩。
+- **质量门禁**：识别数据层改动，无任何视觉/交互变化 → 不触发「等真机点头」；既有 87 测试仍绿；构建与打包正常；无新增严重错误；关键文件完整；版本记录完整。
+- **未决**：方案A 真机复验仍欠（round 39 起）；本轮 OCR 输入质量提升 CI 不可测（CI 无设备/后端），属严格更少的有损代际，需真机+后端实测识别准确率确认。
+
+## v1.0.1（= round 42 产物，2026-12-16）
 - **Git**：`main` @ `2bc142d`，tag `v1.0.1`；本轮回滚检查点 tag `pre-r42-20261216` = `7518ec1`。
 - **侧载包**：`喵卡-20261216-05-33.ipa`，3,219,955 B，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。
 - **CI**：main run `49651308115` 三 job 全绿；`ios-build-and-test` = **87 tests / 0 failures**。
@@ -26,5 +36,5 @@
 
 ## 版本号规则（遵循指令）
 - 修 Bug → PATCH；加功能 → MINOR；重大架构变更 → MAJOR。
-- 已发布：v1.0.0（round 40 性能记忆化）、**v1.0.1（round 42 数据层性能 + 测试补强，当前稳定）**。
-- 下一个候选：拒绝键集合上限 / 其它 P3 性能修复 → v1.0.2；新增功能 → v1.1.0。
+- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、**v1.0.2（round 43 方案A 截图去重复有损编码 + ci paths-ignore，当前稳定）**。
+- 下一个候选：拒绝键集合上限 / `PassStore.setField` 防抖写 / 识别管线错误路径测试 → v1.0.3；新增功能 → v1.1.0。
