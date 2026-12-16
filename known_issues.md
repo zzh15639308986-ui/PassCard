@@ -20,6 +20,7 @@
 - `project.yml` 的 `NSAppTransportSecurity` 含 `NSAllowsArbitraryLoads`（为局域网 HTTP 后端）——**上架 App Store 前必须删**，否则触发审核质询。当前侧载分发不受影响。
 - 卡片墙 TimelineView 每帧重建 ~200 卡 + 每卡阴影：round 24 证明能跑，但未在低端机实测帧率；若卡 → prefix 限流（见 next_tasks P2）。
 - 方案A 真机复验未完成（round 39）。
+- **Live Activity stale / 过期态兜底**（round 41 标记待审）：round 46 已在分支 `auto/r46-lockscreen-expiry`（`bddae0c`）实现——Widget `isOver` 命中时锁屏卡褪灰 + 撤冻结倒计时 + 显「已过期」；CI run `49768436285` 三 job 全绿、95 tests。**属 UI 档未合 main，待真机点头**。
 
 ## 数据/隐私边界（指令第九节）
 - 不上传源码/用户数据；不把密钥写进代码或日志；截图/OCR 内容属用户隐私，仅本地+局域网后端处理。

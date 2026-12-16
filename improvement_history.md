@@ -25,6 +25,7 @@
 | 43 | e12caea | 质量 | **方案A 截图去重复有损编码**：`ScreenshotFetcher.imageData` 不再 `UIImage→jpegData(0.9)`，直接返回相册原始 data，HEIC/PNG→JPEG+缩放统一由下游 `ImagePreparer` 单次做（OCR 前少一代有损）；去冗余 `import UIKit`（改 `import Foundation`） | 分支 dispatch run `49706247451` 三 job 全绿；87 tests（未改测试文件，沿用） |
 | 44 | 7bfd938 | 性能/测试 | **拒绝键集合有界化**：`rejectedImportKeys` 由只增不减的 Set 改为插入有序数组 + 上限 `maxRejectedKeys=500`、超限淘汰最旧（安全：导入只检验即将发生事件的 key，旧 key 属已过去事件不再拉取）；存储格式不变免迁移；补 `testRejectKeysAreBoundedAndEvictOldest` | 分支 dispatch run `49710317014` 三 job 全绿；**88 tests / 0 failures**（实测日志 `Executed 88 tests`） |
 | 45 | 0e58408 | 测试 | **ImagePreparer 契约测试**：给识别链路唯一图像归一化点（每张图都过、v1.0.2 刚改过却零覆盖）补 5 个纯图像用例——超长边缩放保持比例、不放大、恒输出 JPEG（魔数 FFD8FF 验证）、非图像透传。纯测试，app 二进制同 v1.0.3 | 分支 dispatch run `49713053359` 三 job 全绿；**93 tests / 0 failures**（实测日志 `Executed 93 tests`） |
+| 46 | bddae0c（分支，**未合**） | 修复/UI | **锁屏过期兜底 + 列表「已过期」分组**：Widget 加 `isOver`（`context.isStale` 或 `countdownEnd <= Date()`）→ 锁屏卡褪中性灰 `Color(white:0.30)`、撤掉冻结在 00:00:00 的活倒计时、改显「已过期」，灵动岛紧凑位同步；`PassTimeBucket` 加 `.expired`，`bucket()` 改用新 `Pass.anchorDate`（保留过去时间、精确镜像 countdownEnd 的按类型取字段）把过期票从无日期券扎堆的「随时」择出单列压暗段；补 2 测试（anchorDate 过去存活 / 过期→.expired、无日期→.anytime，跨时区稳健） | 分支 dispatch：run `49765603593` ios+sideload 被 macOS 容量取消→自动重试 run `49768436285` 三 job 全绿、**95 tests / 0 failures**；暂存 `喵卡-20261216-18-15.ipa`（3,227,512 B，sha256 `4126d7ac…`）。**UI 档：未合 main，待真机点头后才发布** |
 
 ## 沉淀的硬教训
 1. iOS 17 无平滑编程滚动 API；卡片墙最终解 = TimelineView 传送带 + DragGesture + 取模无缝。
@@ -35,3 +36,4 @@
 6. 分支 ref 用 `workflow_dispatch` 就能跑 CI（push 只对 main/master 触发）；`git branch` 推送本身不会跑 CI。
 7. macOS arm64 runner 容量不足时 job 会在 queued/in_progress 阶段被直接取消，注解写「not acquired by Runner of type hosted」——**不是代码错**，rerun-failed-jobs 可能再次被取消，改用新的 dispatch 重试；同一 commit 在分支 ref 上往往能排上。
 8. 识别链路里图像编码只能有**一个归一化点**（`ImagePreparer`）；上游若再压一道有损 JPEG，纯属在 OCR 之前多劣化一代文字，且与下游编码重复（round 43 删掉 `ScreenshotFetcher` 的 `jpegData(0.9)`）。
+9. **预览/断言里的「现状」必须先读码核实再画**（round 46）：上一版预览把「过期票沉在『以后』」「锁屏倒计时走成负数」当现状，实读 `futureDate`（过去→nil）+ `Text(timerInterval:)`（钳到 00:00:00）+ 记忆化范围（只 `parse`/`image`，不含 `presentation`）后发现两处都偏差——过期票其实沉在「随时」。修复目标不变，但把关键前提写成 CI 实跑断言（`anchorDate` 保留过去 vs `countdownEnd` 归 nil），不再靠嘴说。

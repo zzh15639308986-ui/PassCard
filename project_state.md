@@ -20,6 +20,7 @@
 
 ## 当前稳定版本
 见 `stable_version.md`。**v1.0.4**：main `0e58408`（tag `v1.0.4`），侧载包 `喵卡-20261216-11-53.ipa`（3,220,181 B，纯测试版、app 二进制同 v1.0.3），分支 dispatch CI run `49713053359` 三 job 全绿，**93 tests / 0 failures**（实测日志）。上一版 v1.0.3 = `7bfd938`（88 tests）。
+- **在途（未发布）**：round 46「锁屏过期兜底 + 列表『已过期』分组」在分支 `auto/r46-lockscreen-expiry`（commit `bddae0c`）。CI run `49768436285` 三 job 全绿、**95 tests / 0 failures**（+2 为本轮新测试），侧载包已暂存 `喵卡-20261216-18-15.ipa`（3,227,512 B）。**属 UI 档，按门禁未合 main、未打 tag，待用户真机点头后才发布**；在此之前 `stable_version.md` 仍是 v1.0.4。
 
 ## 核心模块地图
 - 识别入口：`Sources/Views/PassListView.swift`（`recognize(_:)`）、`Sources/Models/ScreenshotFetcher.swift`（方案A 取最近截图；round 43 起直接返回相册原始 data，不再自己压 JPEG）、`Sources/Networking/RecognitionClient.swift`、`ImagePreparer.swift`（**唯一归一化点**：HEIC/PNG→JPEG + 长边 1600 缩放 + jpeg 0.85）。
