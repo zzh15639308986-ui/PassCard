@@ -40,3 +40,22 @@ CI 真实日志（macOS runner，探针已量完即撤）：
 ### 结论 2：拒绝键集合只增不减，是下一颗慢雷
 每次删除日程都永久追加一个键（设计如此：删一次就永远不再自动收回来）。按每天删 2 条算，三年 ≈ 2000 条；单次导入要多解码一个 2000 元素的数组，UserDefaults 也随之变大。
 候选方案（都属数据层、CI 可验证，待下一轮做）：①带上限的 FIFO（需存时间戳，改动最大）；②改成每键一个 UserDefaults 布尔项（读单键 O(1)，但键数无上限、迁移要兼容旧数组）；③给 `rejectedImportKeys` 加容量上限并丢弃最旧（需要保序存储）。**已记入 next_tasks P3**，本轮不动，避免一次改两处语义。
+
+## Round 47 · 2026-12-17
+
+本轮**没有联网研究**：选的是仓库内已排期的 C 区测试补强项，外部资料帮不上，硬找参考只会引入噪音。记录四条内部结论（都已写进代码/测试或 known_issues）。
+
+### 结论 1：传输层可测性的最小代价是「一个带默认值的注入点」
+`RecognitionClient` 此前把 `URLSession.shared` 写死在两处，于是整个网络层（请求形状 + 状态码→错误映射 + 用户文案）零覆盖。加一个 `var session: URLSession = .shared` 和 `init` 的同名默认参数后：两个既有调用点一行没改、运行时行为一字不变（默认还是 `.shared`），却换来 12 个能跑的契约测试。对照喵卡：这是「非 UI、CI 可验证、风险可控」里性价比最高的一类改动——**不改语义，只开一个口子**。下一步同法可用于 `AutoCollect`（需抽 EventKit / UserDefaults 注入点，代价更大，已记入 next_tasks）。
+
+### 结论 2：URLSession 交给 URLProtocol 的请求，body 在流里不在 `httpBody`
+stub 协议里 `request.httpBody` 是 **nil**，上传字节被搬进了 `request.httpBodyStream`；要断言「发出去的就是 `ImagePreparer` 归一化后的那份字节」，必须 open/read/close 把流抽干。同理，stub 挂在 `URLSessionConfiguration.ephemeral` 的 `protocolClasses` 上，比 `URLProtocol.registerClass` 干净——不污染全局、不需要 teardown 注销、不会串到别的测试。
+
+### 结论 3：XCTest 的断言宏是 autoclosure，装不下 `await`
+`XCTAssertEqual(try await client().checkHealth(), "已连接")` 编译失败：`'async' call in an autoclosure that does not support concurrency`。必须先 `let x = try await …` 再断言。更坑的是**这类错只在 CI 的 `Run unit tests` 步暴露**——`Build` 步只编 app scheme、不编 `PassCardTests`，所以「Build 绿 + 测试步红」要先看日志里的 `error:` 行（编译错），再看 `Executed N tests`（断言错）。本轮就白跑了一次 macOS 排队。
+
+### 结论 4：容量取消有可机判的指纹
+两个 macOS job 被取消时 `steps` 数组为空、`started_at`→`completed_at` 恰好 15m02s，而 ubuntu 的 `backend-tests` 4 秒绿——这是 hosted macOS runner 的**排队超时**，不是代码错。本轮连续两次全新 dispatch 都被这样取消，第三次改用 `rerun-failed-jobs` 才排上（并顺带暴露了结论 3 的编译错）。处置：dispatch 与 rerun 交替重试，别把取消当失败去「修代码」。
+
+### 与喵卡对照后锁住的一条语义
+后端 **422 不是错误**：它带一个 `ok=false` 的正常结果体（类型认出来了、但缺必填字段），卡片仍要显示。这条此前只写在注释里，现在有 `testRecognizeAccepts422AsAUsableResult` 守着——将来谁把 `if status == 200 || status == 422` 改成只认 200，CI 会立刻红，而不是让用户在真机上看到「后端返回 422」的空白卡。

@@ -1,6 +1,16 @@
 # 当前稳定版本 · stable_version.md
 
-## v1.0.4（当前稳定，= round 45 产物，2026-12-16）
+## v1.0.5（当前稳定，= round 47 产物，2026-12-17）
+- **Git**：`main` @ `5aec2c8`，tag `v1.0.5`；本轮回滚检查点 tag `pre-r47-20261217` = `22ff7c7`（本地）。
+- **侧载包**：`喵卡-20261217-04-15.ipa`，3,220,365 B，sha256 前缀 `bab2b142ce6e0d56`，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。**本版 app 二进制与 v1.0.4 不同**（`RecognitionClient` 多了一个注入用的存储属性），但行为一致：默认值仍是 `.shared`。
+- **CI**：分支 ref dispatch run `49891996848` 三 job 全绿（`ios-build-and-test` / `sideload-ipa` / `backend-tests`，无失败步骤）；侧载包取自该 run 产物。main 为 fast-forward 合并，tree 与该 run 完全一致。
+- **测试**：**105 tests / 0 failures**（实测自 `ios-build-and-test` 日志 `Executed 105 tests, with 0 failures`；= 上版 93 + 本轮新增 12 个 `RecognitionClientTests`）。
+- **本轮改动（全部非 UI）**：①`RecognitionClient` 加可注入的 `session: URLSession = .shared`（`init` 加同名默认参数，两处 `URLSession.shared.data(for:)` 改用注入的 session；两个既有调用点无需改动）；②新增 `Tests/RecognitionClientTests.swift` 12 个传输契约用例——请求形状（URL 拼 `recognize`/`healthz`、POST/GET、`Content-Type` 用 `ImagePreparer` 给的 mime、有 token 才发 `Authorization: Bearer`、`timeoutInterval` 用客户端自己的值、上传字节就是归一化后那份），状态码映射（200 与 **422 都算可用结果**不抛错、5xx→`.http` 并原样带后端 JSON 里的 `error`、非 JSON body 用原文、空 body→「（空响应）」、5000 字 body 截断到 300 才进弹窗、坏 JSON→`.decoding` 带后端原文前 400 字），传输失败（`URLError`→`.unreachable`，且用户看到的是含「连不上后端 / 同一个 Wi-Fi / 防火墙」的可操作文案，不是 URLError 原文），`checkHealth`（200 取 `model`、无 model 或非 JSON 回退「已连接」、非 200→`.http`、超时→`.unreachable`）。测试用 `URLSessionConfiguration.ephemeral` + `protocolClasses` 注入 `StubURLProtocol`，不碰全局状态、不需要真后端。
+- **质量理由**：`RecognitionClient` 是手机与后端之间**唯一**的网络通道，而「后端没跑 / 不在同一 Wi-Fi / 防火墙拦了 / 地址填错」正是真机最常见的失败；此前测试只覆盖 JSON 解码，传输层（请求形状 + 错误映射）零覆盖，改一处状态码判断没人拦得住。
+- **质量门禁**：纯网络层 + 测试改动，无任何视觉/交互/权限文案变化 → 不触发「等真机点头」；既有 93 测试仍绿且 +12（93→105）；构建与打包正常（widget 扩展 + Assets.car 校验步全过）；无新增严重错误；关键文件完整；版本记录完整。
+- **未决**：方案A 真机复验仍欠（round 39 起）；v1.0.2 的 OCR 输入画质提升仍待真机 + 后端实测识别准确率；round 46 的 UI 改动（锁屏过期兜底 + 列表「已过期」分组）仍在分支 `auto/r46-lockscreen-expiry` 等真机点头。
+
+## v1.0.4（= round 45 产物，2026-12-16）
 - **Git**：`main` @ `0e58408`，tag `v1.0.4`；本轮回滚检查点 tag `pre-r45-20261216` = `83542ba`。
 - **侧载包**：`喵卡-20261216-11-53.ipa`，3,220,181 B，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。**注：本轮纯测试改动，测试在独立 `PassCardTests` bundle、不进 ipa，故 app 二进制与 v1.0.3 完全一致**；11-53 是同源码的重新构建，装 11-38（v1.0.3）或 11-53 效果相同。
 - **CI**：分支 ref dispatch run `49713053359` 三 job 全绿（`ios-build-and-test` / `sideload-ipa` / `backend-tests`，无失败步骤）。
@@ -55,6 +65,6 @@
 
 ## 版本号规则（遵循指令）
 - 修 Bug → PATCH；加功能 → MINOR；重大架构变更 → MAJOR。
-- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、v1.0.2（round 43 方案A 截图去重复有损编码）、v1.0.3（round 44 拒绝键集合有界化）、**v1.0.4（round 45 ImagePreparer 契约测试，纯测试、app 二进制同 v1.0.3，当前稳定）**。
+- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、v1.0.2（round 43 方案A 截图去重复有损编码）、v1.0.3（round 44 拒绝键集合有界化）、v1.0.4（round 45 ImagePreparer 契约测试，纯测试、app 二进制同 v1.0.3）、**v1.0.5（round 47 RecognitionClient 传输契约测试 + URLSession 注入，当前稳定）**。
 - **版本号补充规则**：纯测试/纯文档改动不改变 ipa 里的 app 二进制；为保留 main 绿状态 lineage 仍可打 PATCH tag，但要在记录里写明「app 同上一版」，避免误以为交付物变了。
-- 下一个候选：识别管线网络错误映射测试（需先给 `RecognitionClient` 注入 URLSession，属结构改动，评估收益后再定）；`PassStore.setField` 防抖写（**已评估：人手速单次编辑非热路径、无实测瓶颈、防抖引入丢改动风险 → 暂不做**）；新增功能 → v1.1.0。
+- 下一个候选：`AutoCollect` 前台同步编排测试（剪贴板拾取 / 日历静默导入 / 回到 App 自动钉 / 每日定时钉的去重与拒绝键交互，纯数据编排、CI 可测，但需先把 `EventKit`/`UserDefaults` 依赖抽出注入点，属结构改动，先评估收益）；`PassStore.setField` 防抖写（**已评估：人手速单次编辑非热路径、无实测瓶颈、防抖引入丢改动风险 → 暂不做**）；新增功能 → v1.1.0。

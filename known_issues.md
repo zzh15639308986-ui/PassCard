@@ -13,6 +13,8 @@
   处置顺序：①rerun-failed-jobs（可能再次被取消）②对同一 ref 发新的 workflow_dispatch ③仍拿不到 main run 时，用**同一 commit sha** 的分支 run 产物暂存侧载包，并在版本记录里写明产物来自哪个 run。
 - **main 的 HEAD run 可能只是被容量取消而显示红色，别当成代码回归**：round 42 的文档提交 `a68ba63`（run `49653323050`，只改 .md）同样两个 macOS job 被取消、`backend-tests` 绿。判断标准永远是「发布那个 commit 的 run 是否三 job 全绿」——v1.0.1 的依据是 run `49651308115`（`2bc142d`，87 tests / 0 failures）。
 - **`ci.yml` 改动推不上去（PAT 缺 `workflow` scope）**：round 43 想加 `paths-ignore`（`**.md`/`versions/**`）让纯文档 push 跳过 10x 计费的 macOS job，但 `git push` 被远端拒（`refusing to allow a Personal Access Token to create or update workflow ... without workflow scope`）。要启用需用户给 PAT 补 `workflow` scope；在那之前纯文档 push 仍会触发 macOS job（常被容量取消，非代码错）。代码/配置改动仍走完整三 job。v1.0.2 的依据是分支 dispatch run `49706247451`（`e12caea`）三 job 全绿。
+- **round 47（2026-12-17）实测：容量取消的判据是 `steps=0` + 排队恰好 ~15 分钟**。同一 commit（`9bc1acf`）连续两次全新 dispatch（run `49881585179`、`49885014705` attempt 1）的两个 macOS job 都在 queued 状态被取消，job 的 `steps` 数组为空、`started_at`→`completed_at` 正好 15m02s（19:29:38Z→19:44:40Z），而 ubuntu 的 `backend-tests` 4 秒跑完绿。→ 这是 hosted macOS runner 的**排队超时**，一行代码都没跑，别当代码错。第三次改用 `rerun-failed-jobs` 才排上（并且真的暴露了测试文件的编译错）。**结论：一次 dispatch 被取消不要紧，交替用「全新 dispatch」和「rerun-failed-jobs」重试即可，本轮第 3 次拿到绿。**
+- **测试 target 的编译错只在 `Run unit tests` 步暴露**：CI 的 `Build` 步只编 app scheme，不编 `PassCardTests`，所以「Build 绿 + Run unit tests 红」可能是**测试文件编译失败**而不是断言失败。round 47 就是这样：`XCTAssertEqual(try await …)` 报 `'async' call in an autoclosure that does not support concurrency`——**XCTAssert 系列参数是 autoclosure，不支持 async**，必须先 `let x = try await …` 再断言。查失败先看日志里的 `error:` 行（编译错），再看 `Executed N tests`（断言错）。
 - 签名产物/日志下载需两步（NoRedirect 拿 302 Location，再无 auth 头 urlopen），否则 403。
 - 凭据：`git credential fill`（空格），token 用 `line.split('=',1)[1]` 解析；**绝不 `git credential reject`**（会清空 store，GCM 弹窗在云 VM 渲染不出）。
 
@@ -20,6 +22,7 @@
 - `project.yml` 的 `NSAppTransportSecurity` 含 `NSAllowsArbitraryLoads`（为局域网 HTTP 后端）——**上架 App Store 前必须删**，否则触发审核质询。当前侧载分发不受影响。
 - 卡片墙 TimelineView 每帧重建 ~200 卡 + 每卡阴影：round 24 证明能跑，但未在低端机实测帧率；若卡 → prefix 限流（见 next_tasks P2）。
 - 方案A 真机复验未完成（round 39）。
+- **Live Activity stale / 过期态兜底**：round 46 已在分支 `auto/r46-lockscreen-expiry`（`bddae0c`）实现——Widget `isOver` 命中时锁屏卡褪灰 + 撤冻结倒计时 + 显「已过期」，列表加「已过期」分组；CI run `49768436285` 三 job 全绿、95 tests。**属 UI 档未合 main，待真机点头**。注意：该分支的文档改动（round 46 记忆）只在分支上，main 的状态文件到 round 47 才补记这条待办；将来合并需与 main 的 round 47 文档对齐。
 
 ## 数据/隐私边界（指令第九节）
 - 不上传源码/用户数据；不把密钥写进代码或日志；截图/OCR 内容属用户隐私，仅本地+局域网后端处理。

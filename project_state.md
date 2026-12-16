@@ -19,10 +19,11 @@
 - **CI 绿 ≠ 真机可用**：UI/动效类改动只能在用户的 iPhone 上验证。round 29–38 的卡片墙滚动就是反复「CI 全绿但真机坏」。这是自主发版门禁的最大缺口。
 
 ## 当前稳定版本
-见 `stable_version.md`。**v1.0.4**：main `0e58408`（tag `v1.0.4`），侧载包 `喵卡-20261216-11-53.ipa`（3,220,181 B，纯测试版、app 二进制同 v1.0.3），分支 dispatch CI run `49713053359` 三 job 全绿，**93 tests / 0 failures**（实测日志）。上一版 v1.0.3 = `7bfd938`（88 tests）。
+见 `stable_version.md`。**v1.0.5**：main `5aec2c8`（tag `v1.0.5`），侧载包 `喵卡-20261217-04-15.ipa`（3,220,365 B），分支 dispatch CI run `49891996848` 三 job 全绿，**105 tests / 0 failures**（实测日志）。上一版 v1.0.4 = `0e58408`（93 tests，纯测试、app 同 v1.0.3）。
+- **在途（未发布）**：round 46「锁屏过期兜底 + 列表『已过期』分组」仍在分支 `auto/r46-lockscreen-expiry`（commit `bddae0c`，CI run `49768436285` 三 job 全绿、95 tests，已暂存 `喵卡-20261216-18-15.ipa`）。**属 UI 档，按门禁未合 main、未打 tag，待用户真机点头后才发布**。该分支基于 v1.0.4，合并时需与 main 上 round 47 的文档改动对齐；round 46 的详细记忆（含研究结论）也只在分支上。
 
 ## 核心模块地图
-- 识别入口：`Sources/Views/PassListView.swift`（`recognize(_:)`）、`Sources/Models/ScreenshotFetcher.swift`（方案A 取最近截图；round 43 起直接返回相册原始 data，不再自己压 JPEG）、`Sources/Networking/RecognitionClient.swift`、`ImagePreparer.swift`（**唯一归一化点**：HEIC/PNG→JPEG + 长边 1600 缩放 + jpeg 0.85）。
+- 识别入口：`Sources/Views/PassListView.swift`（`recognize(_:)`）、`Sources/Models/ScreenshotFetcher.swift`（方案A 取最近截图；round 43 起直接返回相册原始 data，不再自己压 JPEG）、`Sources/Networking/RecognitionClient.swift`（round 47 起有可注入的 `session: URLSession = .shared`，`Tests/RecognitionClientTests.swift` 12 个用例覆盖请求形状与全部错误映射）、`ImagePreparer.swift`（**唯一归一化点**：HEIC/PNG→JPEG + 长边 1600 缩放 + jpeg 0.85）。
 - 数据/呈现：`Sources/Shared/Pass.swift`、`PassPresentation.swift`（计算属性，列表每渲染重算 5–6 次）、`JSONValue.swift`（`PassDateParser` 已记忆化）、`PassBrand.swift`（100 家品牌，`image` 已记忆化）、`PassType.swift`。
 - 自动化通道：`Sources/App/AutoCollect.swift`（剪贴板拾取 / 日历提醒静默导入 / 回到 App 自动钉 / 每日定时钉 / 导入拒绝去重；round 42 起拒绝键走 `rejectImportKeys(_:)` 一次批量读改写；round 44 起 `rejectedImportKeys` 有界化——插入有序数组 + 上限 `maxRejectedKeys=500`、淘汰最旧）。
 - 锁屏：`Sources/Models/LiveActivityController.swift`、`Sources/Shared/PassActivityAttributes.swift`、`PassActivityIntents.swift`、`Widget/`。
