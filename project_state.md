@@ -5,7 +5,7 @@
 ## 程序是什么
 - 名称：**喵卡 / PassCard** —— iOS 17 SwiftUI 应用，「浮屏/Floato」的克隆：截图 → OCR 识别 → 生成凭证卡 → 钉到锁屏 Live Activity。
 - 分发：免费签名 + **SideStore** 侧载到用户真实 iPhone（无 App Store、无 App Group）。
-- 后端：Python OCR/识别服务（`backend/`），局域网 HTTP。
+- 后端：Python OCR/识别服务（`backend/`），局域网 HTTP。**纯 stdlib，Windows 本机 `py test_pipeline.py` 可全量验证**（round 48 起含 `test_server.py` 的 13 个 HTTP 契约检查，CI 入口不变）。
 - 组件：主 App（`Sources/`，33 个 .swift）、锁屏 Widget 扩展（`Widget/`）、工具脚本（`tools/`）。
 
 ## 技术栈
@@ -19,7 +19,7 @@
 - **CI 绿 ≠ 真机可用**：UI/动效类改动只能在用户的 iPhone 上验证。round 29–38 的卡片墙滚动就是反复「CI 全绿但真机坏」。这是自主发版门禁的最大缺口。
 
 ## 当前稳定版本
-见 `stable_version.md`。**v1.0.5**：main `5aec2c8`（tag `v1.0.5`），侧载包 `喵卡-20261217-04-15.ipa`（3,220,365 B），分支 dispatch CI run `49891996848` 三 job 全绿，**105 tests / 0 failures**（实测日志）。上一版 v1.0.4 = `0e58408`（93 tests，纯测试、app 同 v1.0.3）。
+见 `stable_version.md`。**v1.0.6**：main `38231c6`（tag `v1.0.6`），侧载包 `喵卡-20261221-18-23.ipa`（3,220,370 B，app 二进制同 v1.0.5——纯后端测试改动），分支 dispatch CI run `50778260918` 三 job 全绿一次过，iOS **105 tests / 0 failures** + 后端 **30 用例 + 13 个 server HTTP 契约检查全绿**（实测日志）。上一版 v1.0.5 = `5aec2c8`（round 47，RecognitionClient 传输契约测试）。
 - **在途（未发布）**：round 46「锁屏过期兜底 + 列表『已过期』分组」仍在分支 `auto/r46-lockscreen-expiry`（commit `bddae0c`，CI run `49768436285` 三 job 全绿、95 tests，已暂存 `喵卡-20261216-18-15.ipa`）。**属 UI 档，按门禁未合 main、未打 tag，待用户真机点头后才发布**。该分支基于 v1.0.4，合并时需与 main 上 round 47 的文档改动对齐；round 46 的详细记忆（含研究结论）也只在分支上。
 
 ## 核心模块地图

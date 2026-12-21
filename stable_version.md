@@ -1,6 +1,16 @@
 # 当前稳定版本 · stable_version.md
 
-## v1.0.5（当前稳定，= round 47 产物，2026-12-17）
+## v1.0.6（当前稳定，= round 48 产物，2026-12-21）
+- **Git**：`main` @ `38231c6`，tag `v1.0.6`；本轮回滚检查点 tag `pre-r48-20261221` = `47fcbb4`（本地）。
+- **侧载包**：`喵卡-20261221-18-23.ipa`，3,220,370 B，sha256 前缀 `e102956a38b6ef0e`，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。**本轮纯后端测试改动，Swift 源码零变更、后端不进 ipa，故 app 二进制与 v1.0.5 完全一致**；18-23 是同源码的重新构建。
+- **CI**：分支 ref dispatch run `50778260918` 三 job 全绿（`ios-build-and-test` / `sideload-ipa` / `backend-tests`，无失败步骤，一次过、无容量取消）；侧载包取自该 run 产物。main 为 fast-forward 合并，tree 与该 run 完全一致。
+- **测试**：iOS 侧 **105 tests / 0 failures**（实测自 `ios-build-and-test` 日志，未改 Swift 故计数不变）；后端侧 **30 个 pipeline 用例 + 新增 13 个 server HTTP 契约检查，全部通过**（实测自 `backend-tests` 日志 `13 checks: 13 passed, 0 failed`）。
+- **本轮改动（纯后端测试，无 app 代码变更）**：新增 `backend/test_server.py`，给 `server.py` 的 HTTP 层（手机唯一后端入口，此前零覆盖）补 13 个契约用例：`/healthz` 200 带 `model`（iOS `checkHealth` 显示用）、未知路径 404、`/recognize` 原始字节 200（pipeline 收到的字节与 mime 与请求逐字节一致）、`ok=false`→**422 仍带完整结果体**（与 iOS 侧 `testRecognizeAccepts422AsAUsableResult` 互为镜像）、JSON+b64 解码（含缺省 mime→`image/jpeg`）、坏 JSON/缺 `image_b64` 键/空图→400（空图不得触达 pipeline）、`ArkError`→502 带原文、未捕获异常→500 `internal:` 且 **keep-alive 连接存活、后续请求照常 200**（`_fail` 的「永远应答」承诺）、`PASSCARD_TOKEN` 双路由 401/放行、坏 `Content-Length`→400。测试起真实 `ThreadingHTTPServer` 于临时端口 + 假 pipeline，离线、无 Ark key、不碰全局环境（`server.PIPELINE`/`AUTH_TOKEN` 用后即还原）。因 PAT 无 `workflow` scope 改不了 ci.yml，挂进 `test_pipeline.py` 的 `__main__`（+3 行），CI 入口不变。
+- **质量理由**：后端响应形状（状态码语义、`error` 字段、422 带体）是 iOS `RecognitionClient` 错误映射的另一半契约；此前只有 iOS 侧被钉住，后端一改状态码判断两端就悄悄漂移，用户看到的是空白卡或错误的「连不上后端」弹窗。现在两端各有镜像测试，任何一端违约 CI 立刻红。
+- **质量门禁**：纯后端测试改动，无任何视觉/交互/app 行为变化 → 不触发「等真机点头」；iOS 既有 105 测试仍绿；后端 30+13 全绿（本地 py3.12 与 CI ubuntu 3.12 双重实测，失败路径 exit 1 也验过）；构建与打包正常（widget 扩展 + Assets.car 校验步全过）；无新增严重错误；关键文件完整；版本记录完整。
+- **未决**：方案A 真机复验仍欠（round 39 起）；v1.0.2 的 OCR 输入画质提升仍待真机 + 后端实测识别准确率；round 46 的 UI 改动（锁屏过期兜底 + 列表「已过期」分组）仍在分支 `auto/r46-lockscreen-expiry` 等真机点头。
+
+## v1.0.5（= round 47 产物，2026-12-17）
 - **Git**：`main` @ `5aec2c8`，tag `v1.0.5`；本轮回滚检查点 tag `pre-r47-20261217` = `22ff7c7`（本地）。
 - **侧载包**：`喵卡-20261217-04-15.ipa`，3,220,365 B，sha256 前缀 `bab2b142ce6e0d56`，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。**本版 app 二进制与 v1.0.4 不同**（`RecognitionClient` 多了一个注入用的存储属性），但行为一致：默认值仍是 `.shared`。
 - **CI**：分支 ref dispatch run `49891996848` 三 job 全绿（`ios-build-and-test` / `sideload-ipa` / `backend-tests`，无失败步骤）；侧载包取自该 run 产物。main 为 fast-forward 合并，tree 与该 run 完全一致。
@@ -65,6 +75,6 @@
 
 ## 版本号规则（遵循指令）
 - 修 Bug → PATCH；加功能 → MINOR；重大架构变更 → MAJOR。
-- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、v1.0.2（round 43 方案A 截图去重复有损编码）、v1.0.3（round 44 拒绝键集合有界化）、v1.0.4（round 45 ImagePreparer 契约测试，纯测试、app 二进制同 v1.0.3）、**v1.0.5（round 47 RecognitionClient 传输契约测试 + URLSession 注入，当前稳定）**。
+- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、v1.0.2（round 43 方案A 截图去重复有损编码）、v1.0.3（round 44 拒绝键集合有界化）、v1.0.4（round 45 ImagePreparer 契约测试，纯测试、app 二进制同 v1.0.3）、v1.0.5（round 47 RecognitionClient 传输契约测试 + URLSession 注入）、**v1.0.6（round 48 后端 server.py HTTP 契约测试，纯后端测试、app 二进制同 v1.0.5，当前稳定）**。
 - **版本号补充规则**：纯测试/纯文档改动不改变 ipa 里的 app 二进制；为保留 main 绿状态 lineage 仍可打 PATCH tag，但要在记录里写明「app 同上一版」，避免误以为交付物变了。
 - 下一个候选：`AutoCollect` 前台同步编排测试（剪贴板拾取 / 日历静默导入 / 回到 App 自动钉 / 每日定时钉的去重与拒绝键交互，纯数据编排、CI 可测，但需先把 `EventKit`/`UserDefaults` 依赖抽出注入点，属结构改动，先评估收益）；`PassStore.setField` 防抖写（**已评估：人手速单次编辑非热路径、无实测瓶颈、防抖引入丢改动风险 → 暂不做**）；新增功能 → v1.1.0。

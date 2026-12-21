@@ -59,3 +59,17 @@ stub 协议里 `request.httpBody` 是 **nil**，上传字节被搬进了 `reques
 
 ### 与喵卡对照后锁住的一条语义
 后端 **422 不是错误**：它带一个 `ok=false` 的正常结果体（类型认出来了、但缺必填字段），卡片仍要显示。这条此前只写在注释里，现在有 `testRecognizeAccepts422AsAUsableResult` 守着——将来谁把 `if status == 200 || status == 422` 改成只认 200，CI 会立刻红，而不是让用户在真机上看到「后端返回 422」的空白卡。
+
+## Round 48 · 2026-12-21
+
+本轮**没有联网研究**：选的是仓库内已排期的后端 HTTP 层测试缺口，价值/成本/风险都已知，外部资料帮不上。记录三条内部结论。
+
+### 结论 1：跨端契约必须两端各钉一份镜像测试
+round 47 只在 iOS 侧钉了「422 我认、5xx 我读 `error` 字段」；`server.py` 那头零覆盖，意味着后端把 `ok=false` 改回 500、或 401 文案改掉，CI 照样全绿，坏的是真机用户体验。本轮 `test_server.py` 把同一份契约从后端钉死：`ok=false`→422 且带完整结果体、`ArkError`→502 带原文、异常→500 `internal:`、token 缺失/错误→401。**任何一端单独违约，现在都会红**。
+
+### 结论 2：后端是本仓库唯一能脱离 CI 全量验证的部分
+`backend/` 纯 stdlib，Windows 本机 `py test_pipeline.py` 直接起真实 `ThreadingHTTPServer` 跑完 30 用例 + 13 检查（秒级），失败路径 exit code 也本地验过。对照 iOS 侧「每轮迭代 = 一次 macOS 排队 + 10x 计费分钟」，后端改动的验证成本近似为零。推论：**能在后端做的逻辑（识别管线、缓存、契约）优先放后端**，既省 CI 也更好测。
+
+### 结论 3：HTTP 服务测试的最小干净姿势
+临时端口（`("127.0.0.1", 0)`）+ daemon 线程 `serve_forever` + `shutdown()/server_close()` 收尾，不需要 fixture 框架；monkeypatch `server.PIPELINE`/`AUTH_TOKEN` 两个模块级全局并在 finally 里还原，测试之间零串扰；畸形请求头（`Content-Length: abc`）用裸 socket 发原始字节，`http.client` 发不出来这种非法头。这套 13 个用例在本机和 CI ubuntu 3.12 上行为完全一致。
+
