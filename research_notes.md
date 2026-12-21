@@ -89,3 +89,6 @@ round 47 只在 iOS 侧钉了「422 我认、5xx 我读 `error` 字段」；`ser
 ### 结论 4：重试预算是一个跨端契约，不是本地常量
 `ark.py` 的 `(timeout=45, retries=2, backoff=1.5)` 决定单次调用最坏 137.5s，而 `pipeline.recognize` 最多调 3 次（classify → extract/fallback → repair）→ 最坏约 412.5s；手机 `RecognitionClient.timeout` 只有 **90s**。也就是说一次瞬时 5xx 重试就足以让手机先放弃，而它放弃时映射到 `.unreachable`，用户看到的是「**连不上后端**，检查 Wi-Fi/防火墙」——后端其实可达且仍在跑、仍在花 token，属**误诊**。三个候选修法（提手机 timeout / 压后端预算 / 给整次识别一个跨调用共享的截止时间）都属行为改动，按协议未自主执行，已写进 `known_issues.md` 等用户拍板；本轮只用 `default-retry-budget` 检查把这三个常量钉住，让任何改动都必须重新面对手机的 90s。
 
+### 结论 5：`cancelled` 有两种成因，指纹不同
+本轮 ff 合并后 main 的 run `50880481186` 显示 cancelled，但逐 job 拆开看：`sideload-ipa` 是 `steps=0`（从没排上 runner），`ios-build-and-test` 却带着**完整的 12 个 steps** 被砍，取消时刻正好是我推文档提交后 1 秒——`ci.yml` 有 `concurrency: ci-${{ github.ref }}` + `cancel-in-progress: true`，**同 ref 的后一个 push 会抢占前一个在途 run**。所以「容量取消」（`steps=0` + 排队约 15 分钟）和「自我抢占」（取消时刻 ≈ 下一个 run 的 `created_at`+1~2 秒、steps 可能完整）必须分开判：前者重试即可，后者重试也没用，正确做法是**合并后等 main 的 run 跑完再推文档**。发布依据始终是「被发布那个 commit 的分支 dispatch run」，本轮 = `50878266030` 三 job 全绿。详见 `known_issues.md`。
+
