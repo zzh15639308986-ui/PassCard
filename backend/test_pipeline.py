@@ -502,4 +502,7 @@ if __name__ == "__main__":
     print()
     import test_server
     exit_code |= test_server.run()
+    print()
+    import test_ark
+    exit_code |= test_ark.run()
     sys.exit(exit_code)

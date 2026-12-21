@@ -76,7 +76,8 @@ def load_env_file(path):
 
 class ArkClient:
     def __init__(self, api_key=None, model=None, endpoint=None, timeout=45,
-                 retries=2, backoff=1.5, thinking=None):
+                 retries=2, backoff=1.5, thinking=None, transport=None,
+                 sleep=None):
         self.api_key = api_key or os.environ.get("ARK_API_KEY")
         if not self.api_key:
             raise ArkError(
@@ -91,6 +92,10 @@ class ArkClient:
         # Seed 2.1 reasons by default and bills the reasoning as output tokens;
         # {"type": "disabled"} cuts both latency and cost on extraction tasks.
         self.thinking = thinking
+        # Injectable so the retry/backoff policy is testable offline; both
+        # default to the real functions.
+        self.transport = transport or urllib.request.urlopen
+        self.sleep = sleep or time.sleep
         self.calls = 0
         self.total_usage = {}
 
@@ -104,24 +109,37 @@ class ArkClient:
         for attempt in range(self.retries + 1):
             self.calls += 1
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout) as resp:
-                    return json.loads(resp.read().decode("utf-8"))
+                with self.transport(request, timeout=self.timeout) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                if not isinstance(data, dict):
+                    raise ArkError("malformed Ark response: %.300r" % data)
+                return data
             except urllib.error.HTTPError as exc:
-                detail = exc.read().decode("utf-8", "replace")[:400]
+                detail = exc.read().decode("utf-8", "replace")
+                # A gateway can echo the Authorization header back in an error
+                # body, and that text travels on to server logs and the alert
+                # the phone shows, so the key never leaves this process.
+                detail = detail.replace(self.api_key, "[redacted]")[:400]
                 last = ArkError("HTTP %s: %s" % (exc.code, detail))
                 if exc.code < 500 and exc.code != 429:
                     raise last
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 last = ArkError("network: %s" % exc)
             if attempt < self.retries:
-                time.sleep(self.backoff ** attempt)
+                self.sleep(self.backoff ** attempt)
         raise last
 
     def _content(self, data):
         try:
-            return data["choices"][0]["message"]["content"]
+            content = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
             raise ArkError("malformed Ark response: %.300r" % data)
+        # Ark sends content: null when a call produces reasoning only, and the
+        # classifier is the first hop of every recognition: an AttributeError
+        # there would surface as a bare 500 instead of a diagnosable error.
+        if not isinstance(content, str):
+            raise ArkError("malformed Ark response: %.300r" % data)
+        return content
 
     def _accumulate(self, data):
         usage = data.get("usage") or {}
