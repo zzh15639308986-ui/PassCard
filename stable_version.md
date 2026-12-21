@@ -1,6 +1,21 @@
 # 当前稳定版本 · stable_version.md
 
-## v1.0.6（当前稳定，= round 48 产物，2026-12-21）
+## v1.0.7（当前稳定，= round 49 产物，2026-12-22）
+- **Git**：`main` @ `3c5969a`，tag `v1.0.7`；本轮回滚检查点 tag `pre-r49-20261222` = `94e51e9`（本地）。
+- **侧载包**：`喵卡-20261222-03-27.ipa`，3,220,368 B，sha256 前缀 `942a7cb22a56f9b0`，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。**app 二进制与 v1.0.6 逐字节相同**——实测两包内 `Payload/PassCard.app/PassCard` 的 sha256 前缀均为 `dd349e651b849ddf`、均 3,082,784 B；本轮纯后端改动，后端不进 ipa。
+- **CI**：分支 ref dispatch run `50878266030` 三 job 全绿（`ios-build-and-test` / `sideload-ipa` / `backend-tests`，无失败步骤，一次过、无容量取消）；侧载包取自该 run 产物。main 为 fast-forward 合并，tree 与该 run 完全一致。
+- **测试**：iOS 侧 **105 tests / 0 failures** + `** TEST SUCCEEDED **`（实测自 `ios-build-and-test` 日志，未改 Swift 故计数不变）；后端侧 **30 个 pipeline 用例 + 13 个 server HTTP 契约检查 + 新增 15 个 ark 传输契约检查，全部通过**（实测自 `backend-tests` 日志 `15 checks: 15 passed, 0 failed`），仓库密钥/隐私扫描 `clean`。
+- **本轮改动（后端 `ark.py`：2 处边界崩溃修复 + 1 处隐私加固 + 可测性注入点）**：
+  - ①`ArkClient` 加 `transport` / `sleep` 两个**带默认值的注入点**（默认就是 `urllib.request.urlopen` 与 `time.sleep`，`server.py`/`measure.py` 两个调用点一行没改，运行时行为一字不变），换来离线可测的重试策略。
+  - ②**修 2 处会让服务端变成裸 500 的边界**：Ark 返回顶层非 dict（如 JSON 数组）时 `_accumulate` 先 `data.get()` 抛 `AttributeError`；`content: null` 时 `complete_text` 的 `.strip()` 抛 `AttributeError`——而**分类器是每次识别的第一跳**，这两种情况现在都归为可诊断的 `ArkError`（→ 502 带原文），不再是 500 `internal:`。
+  - ③**隐私加固**：HTTP 错误详情先抹掉 API key 再截断 400 字。网关可能把 `Authorization` 回显在错误体里，而这段文本会一路走到服务端日志和手机弹窗。
+  - ④新增 `backend/test_ark.py` 15 个契约用例（假 transport 回放脚本化响应 + 假 sleep 记录退避表，离线、无 key、无网络），挂进 `test_pipeline.py` 的 `__main__`（PAT 无 `workflow` scope 改不了 ci.yml，CI 入口不变）。
+- **质量理由**：`ark.py` 是**唯一花钱的路径**，也是真机上「识别失败」的最终来源。此前它的重试次数、哪些状态码算瞬时（`<500 且 !=429` 立即放弃 / 429·5xx 重试）、错误详情回传多少、token 怎么累计（`measure.py` 直接按它算账）全都零覆盖——改一个字符就能悄悄把账单翻三倍、或把一次限流变成一张失败卡。
+- **测试有效性已用变异探针实测**（不是「写了测试就当有用」）：对 `ark.py` 注入 7 个真实变异，**7/7 都被对应检查抓到、退出码均为 1**——429 当致命（去掉 `!= 429`）→ `http-429-retried-on-backoff-schedule`；去掉密钥抹除 → `error-detail-truncated-and-redacted`；少一次重试（`retries+1`→`retries`）→ 429 + `network-error-retried`；去掉非 dict 守卫 / 去掉 content-is-string 守卫 → `malformed-response-is-ark-error`；退避表压平成常数 1s → 429 + network；`load_env_file` 让文件覆盖 shell → `load-env-file-existing-env-wins`。探针跑完即还原，还原后全套复跑仍 30+13+15 全绿。
+- **质量门禁**：纯后端改动（app 二进制逐字节同 v1.0.6），无任何视觉/交互/app 行为变化 → 不触发「等真机点头」；iOS 既有 105 测试仍绿；后端 30+13+15 全绿（本地 py3.12 与 CI ubuntu 3.12 双重实测，失败路径 exit 1 也验过）；构建与打包正常；无新增严重错误；关键文件完整；版本记录完整。
+- **未决**：方案A 真机复验仍欠（round 39 起）；v1.0.2 的 OCR 输入画质提升仍待真机 + 后端实测识别准确率；round 46 的 UI 改动（锁屏过期兜底 + 列表「已过期」分组）仍在分支 `auto/r46-lockscreen-expiry` 等真机点头；**新发现的超时预算错配**（手机 90s vs 后端单次 Ark 调用最坏 137.5s × 最多 3 次）待用户拍板，见 `known_issues.md`。
+
+## v1.0.6（= round 48 产物，2026-12-21）
 - **Git**：`main` @ `38231c6`，tag `v1.0.6`；本轮回滚检查点 tag `pre-r48-20261221` = `47fcbb4`（本地）。
 - **侧载包**：`喵卡-20261221-18-23.ipa`，3,220,370 B，sha256 前缀 `e102956a38b6ef0e`，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。**本轮纯后端测试改动，Swift 源码零变更、后端不进 ipa，故 app 二进制与 v1.0.5 完全一致**；18-23 是同源码的重新构建。
 - **CI**：分支 ref dispatch run `50778260918` 三 job 全绿（`ios-build-and-test` / `sideload-ipa` / `backend-tests`，无失败步骤，一次过、无容量取消）；侧载包取自该 run 产物。main 为 fast-forward 合并，tree 与该 run 完全一致。
@@ -75,6 +90,6 @@
 
 ## 版本号规则（遵循指令）
 - 修 Bug → PATCH；加功能 → MINOR；重大架构变更 → MAJOR。
-- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、v1.0.2（round 43 方案A 截图去重复有损编码）、v1.0.3（round 44 拒绝键集合有界化）、v1.0.4（round 45 ImagePreparer 契约测试，纯测试、app 二进制同 v1.0.3）、v1.0.5（round 47 RecognitionClient 传输契约测试 + URLSession 注入）、**v1.0.6（round 48 后端 server.py HTTP 契约测试，纯后端测试、app 二进制同 v1.0.5，当前稳定）**。
+- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、v1.0.2（round 43 方案A 截图去重复有损编码）、v1.0.3（round 44 拒绝键集合有界化）、v1.0.4（round 45 ImagePreparer 契约测试，纯测试、app 二进制同 v1.0.3）、v1.0.5（round 47 RecognitionClient 传输契约测试 + URLSession 注入）、v1.0.6（round 48 后端 server.py HTTP 契约测试，app 二进制同 v1.0.5）、**v1.0.7（round 49 后端 ark.py 传输契约测试 + 2 处边界崩溃修复 + 密钥不回泄，app 二进制同 v1.0.6，当前稳定）**。
 - **版本号补充规则**：纯测试/纯文档改动不改变 ipa 里的 app 二进制；为保留 main 绿状态 lineage 仍可打 PATCH tag，但要在记录里写明「app 同上一版」，避免误以为交付物变了。
 - 下一个候选：`AutoCollect` 前台同步编排测试（剪贴板拾取 / 日历静默导入 / 回到 App 自动钉 / 每日定时钉的去重与拒绝键交互，纯数据编排、CI 可测，但需先把 `EventKit`/`UserDefaults` 依赖抽出注入点，属结构改动，先评估收益）；`PassStore.setField` 防抖写（**已评估：人手速单次编辑非热路径、无实测瓶颈、防抖引入丢改动风险 → 暂不做**）；新增功能 → v1.1.0。

@@ -73,3 +73,19 @@ round 47 只在 iOS 侧钉了「422 我认、5xx 我读 `error` 字段」；`ser
 ### 结论 3：HTTP 服务测试的最小干净姿势
 临时端口（`("127.0.0.1", 0)`）+ daemon 线程 `serve_forever` + `shutdown()/server_close()` 收尾，不需要 fixture 框架；monkeypatch `server.PIPELINE`/`AUTH_TOKEN` 两个模块级全局并在 finally 里还原，测试之间零串扰；畸形请求头（`Content-Length: abc`）用裸 socket 发原始字节，`http.client` 发不出来这种非法头。这套 13 个用例在本机和 CI ubuntu 3.12 上行为完全一致。
 
+## Round 49 · 2026-12-22
+
+本轮**没有联网研究**：选的是 round 48 自己记下的下一步候选（`ark.py` 传输层），价值/成本/风险都已知，外部资料帮不上。记录四条内部结论。
+
+### 结论 1：测试的价值要用变异探针量，不能用「全绿」量
+15 个新检查一次全绿，这句话本身不含信息量——一个恒真的断言也全绿。所以本轮对 `ark.py` 注入 7 个真实变异逐个复跑，要求**每个变异都被点名的那个检查抓到、退出码为 1**：去掉 `!= 429` 守卫（限流变致命）、去掉密钥抹除、`retries+1`→`retries`（少一次重试）、去掉顶层非 dict 守卫、去掉 content-is-string 守卫、把 `backoff**attempt` 压平成常数 1s、让 env 文件覆盖 shell 导出。**7/7 命中**，还原后全套复跑仍 30+13+15 全绿。对照喵卡：这套探针只花本机秒级时间、零 macOS 分钟，应当成为「补测试」类轮次的收尾标准动作。
+
+### 结论 2：写测试的过程本身就是在读失败分支，两个真 bug 是这么出来的
+`malformed-response-is-ark-error` 第一次跑就红：Ark 若返回顶层 JSON **数组**，`_accumulate` 的 `data.get("usage")` 先抛 `AttributeError`，`_content` 的 `except (KeyError, IndexError, TypeError)` 根本轮不到——服务端会回 500 `internal:` 而不是可诊断的 502。同一条检查还逼出 `content: null` 的路径：`complete_text` 直接 `.strip()`，而**分类器是每次识别的第一跳**（`max_tokens=16`，厂商在只产出 reasoning 时就会给 null）。两个都不是假设——都是「厂商边界上少一个类型守卫」的同一类错。修法统一放在 `_post`（字节变 Python 的那一刻），一处守卫覆盖所有下游。
+
+### 结论 3：错误详情要「先抹密钥，再截断」，顺序不能反
+原代码是 `exc.read().decode(...)[:400]`。网关把 `Authorization` 回显在错误体里是完全可能的，而这段文本的去向是：`ArkError` → `server.py` 的 502 body → iOS `.http(status:message:)` → 用户弹窗，同时落服务端日志。先截断再抹除会让跨界的 key 残留（截断点正好切在 key 中间时尤其隐蔽），所以改成 `decode → replace(api_key, "[redacted]") → [:400]`。这与仓库硬禁止「把密钥写进代码或日志」直接相关，CI 的 `git grep` 密钥扫描只查**已提交内容**，查不到运行时回显，两者互补。
+
+### 结论 4：重试预算是一个跨端契约，不是本地常量
+`ark.py` 的 `(timeout=45, retries=2, backoff=1.5)` 决定单次调用最坏 137.5s，而 `pipeline.recognize` 最多调 3 次（classify → extract/fallback → repair）→ 最坏约 412.5s；手机 `RecognitionClient.timeout` 只有 **90s**。也就是说一次瞬时 5xx 重试就足以让手机先放弃，而它放弃时映射到 `.unreachable`，用户看到的是「**连不上后端**，检查 Wi-Fi/防火墙」——后端其实可达且仍在跑、仍在花 token，属**误诊**。三个候选修法（提手机 timeout / 压后端预算 / 给整次识别一个跨调用共享的截止时间）都属行为改动，按协议未自主执行，已写进 `known_issues.md` 等用户拍板；本轮只用 `default-retry-budget` 检查把这三个常量钉住，让任何改动都必须重新面对手机的 90s。
+

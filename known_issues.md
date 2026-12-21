@@ -19,6 +19,9 @@
 - 凭据：`git credential fill`（空格），token 用 `line.split('=',1)[1]` 解析；**绝不 `git credential reject`**（会清空 store，GCM 弹窗在云 VM 渲染不出）。
 
 ## 代码/配置待办
+- **超时预算错配（round 49 实测发现，待用户拍板，本轮未擅自改）**：手机 `RecognitionClient.timeout = 90s`（`Sources/Networking/RecognitionClient.swift:67`，注释写「两次模型调用 + 可能的 repair」），而后端 `ArkClient` 默认 `timeout=45 / retries=2 / backoff=1.5` → **单次** Ark 调用最坏 `(2+1)×45 + 1 + 1.5 = 137.5s`，`pipeline.recognize` 最多 3 次调用（classify → extract/fallback → repair）→ 最坏约 **412.5s**。即一次瞬时 5xx/429 重试就足以让后端超过手机的 90s。
+  - 用户可见后果：手机在 90s 时 `URLError.timedOut` → `.unreachable`，弹「**连不上后端**：…检查后端进程在跑、同一个 Wi-Fi、防火墙放行」——而后端其实**可达且仍在工作**，属误诊；同时后端继续跑完并继续花 token，结果没人接收。
+  - 三个候选（都属行为改动，故未自主执行）：①把手机 timeout 提到 ~180s（用户可见的等待变长，属交互体感，需真机点头）；②压后端预算（如 `timeout=25 / retries=1`，代价是瞬时抖动更容易直接失败）；③给整次识别一个**跨调用共享的截止时间**（最正确，但要改 `pipeline`+`ark` 的调用约定，属结构改动）。round 49 已用 `default-retry-budget` 检查把 (45, 2, 1.5) 钉成「有意为之的常量」，改它 CI 会红，逼改动者重新对照手机的 90s。
 - `project.yml` 的 `NSAppTransportSecurity` 含 `NSAllowsArbitraryLoads`（为局域网 HTTP 后端）——**上架 App Store 前必须删**，否则触发审核质询。当前侧载分发不受影响。
 - 卡片墙 TimelineView 每帧重建 ~200 卡 + 每卡阴影：round 24 证明能跑，但未在低端机实测帧率；若卡 → prefix 限流（见 next_tasks P2）。
 - 方案A 真机复验未完成（round 39）。
