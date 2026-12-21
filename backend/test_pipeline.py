@@ -499,4 +499,7 @@ if __name__ == "__main__":
     exit_code |= selftest_strip_to_json()
     print()
     exit_code |= run()
+    print()
+    import test_server
+    exit_code |= test_server.run()
     sys.exit(exit_code)
