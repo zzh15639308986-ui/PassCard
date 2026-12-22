@@ -92,3 +92,26 @@ round 47 只在 iOS 侧钉了「422 我认、5xx 我读 `error` 字段」；`ser
 ### 结论 5：`cancelled` 有两种成因，指纹不同
 本轮 ff 合并后 main 的 run `50880481186` 显示 cancelled，但逐 job 拆开看：`sideload-ipa` 是 `steps=0`（从没排上 runner），`ios-build-and-test` 却带着**完整的 12 个 steps** 被砍，取消时刻正好是我推文档提交后 1 秒——`ci.yml` 有 `concurrency: ci-${{ github.ref }}` + `cancel-in-progress: true`，**同 ref 的后一个 push 会抢占前一个在途 run**。所以「容量取消」（`steps=0` + 排队约 15 分钟）和「自我抢占」（取消时刻 ≈ 下一个 run 的 `created_at`+1~2 秒、steps 可能完整）必须分开判：前者重试即可，后者重试也没用，正确做法是**合并后等 main 的 run 跑完再推文档**。发布依据始终是「被发布那个 commit 的分支 dispatch run」，本轮 = `50878266030` 三 job 全绿。详见 `known_issues.md`。
 
+## Round 50 · 2026-12-23
+
+本轮联网**不是为了找方案，而是为了核对自己已经写进代码注释的一句断言**——发现它一半没实测，于是改掉并为这句注释重跑了一整轮 CI。记录五条内部结论。
+
+### 结论 1：`datetime.fromtimestamp` 的可接受范围依赖平台，官方文档明说
+来源：Python 官方文档 `datetime`（docs.python.org/zh-cn/3/library/datetime.html）。原文：`fromtimestamp()` 在时间戳超出所在平台 C `localtime()`/`gmtime()` 支持范围时抛 `OverflowError`，在 C 函数出错时抛 `OSError`，「通常该数值会被限制在 1970 年至 2038 年之间」。对照喵卡：本机 Windows + py3.12 **实测** `parse_datetime(1764300000000)`（epoch 毫秒）→ `OSError: [Errno 22] Invalid argument`，而 `passes.py` 两个调用点都只 `except ValueError` → 异常逃出 `recognize()` → `server.py` 兜底成裸 500 `internal:`。外部资料（CSDN 2026-11 一篇实测文）独立记录了同一句 `OSError: [Errno 22]`，并指出根因常是「13 位毫秒当秒用」——按位数为 10/13/16/19 分别对应秒/毫秒/微秒/纳秒，说明这不是罕见畸形输入，而是模型输出的常见形态。
+
+### 结论 2（诚实边界）：没量过的那一半不能写进代码
+我最初在 `passes.py` 的注释里写「epoch 毫秒在 Linux 上会被接受、静默给出公元 57871 年」。这一半**没有实测**，只是从 glibc 64 位 time_t + CPython 年份上界推出来的；官方文档只说「范围依赖平台」，并没有说 Linux 一定接受。发现后把注释改成只写两件事：①本机 Windows 实测的 `OSError`；②官方文档的「范围依赖平台」，所以才用显式 `EPOCH_MIN/EPOCH_MAX` 区间把判决固定下来。为了不让发布 commit 里留着未证实的断言，**为这句注释重跑了一轮 CI**（`a9563e6` → `156b0db`），保持「门禁 run 与发布 commit 一一对应」。教训：外部资料能佐证「Windows 抛 OSError」，但替不了我证明「Linux 静默给错值」。
+
+### 结论 3：不做「按位数猜单位」的自动换算
+外部那篇文章的修法是按位数查表把毫秒除以 1000。喵卡**没有**采用：那是猜，猜错就把一个日期悄悄挪到另一天，而凭证日期错了会直接误导用户（比 500 更坏）。本轮的修法是把区间外的数值统一归为可诊断的 `ValueError` → 落入既有的「结构性错误 → repair 一轮」路径，让模型自己重述日期；`bool` 也不再被当成 int 时间戳（此前 `depart_at: true` 会静默变成 1970-01-01 且 `validate` 判它合法）。
+
+### 结论 4：`validate` 与 `normalise_fields` 必须是同一个判决
+两者对同一份模型输出给出不同判决时，代价不是「不一致」这么抽象——是**白花一次付费 repair 调用**，修不好就 `ok=False` → 422，用户看到一张好卡失败。本轮实测出两类分歧：①空字符串可选字段（模型对截图里没有的字段常回 `""`）：`validate` 判 `arrive_at: empty` 属结构性错误，而 `normalise_fields` 本来就把它丢掉；②全角 `￥`(U+FFE5)：`validate` 只抹半角 `¥`(U+00A5) 判「非数字」，`normalise_fields` 两个都抹、正常解析出 39.9。修法不是「两处各自小心」，而是把判空与数字解析各抽成一个函数（`is_blank` / `parse_number`）让两边共用——分歧在结构上不可能再出现。`currency-text-agrees-between-validate-and-normalise` 这条检查直接断言「validate 不报错 ⟺ normalise 出 float」，把这条不变式钉住。
+
+### 结论 5：缓存是优化，不能让优化路径毁掉主路径
+实测三条可达故障：①半写文件（磁盘满/进程被杀）→ `json.load` 抛 `JSONDecodeError` 逃出 `recognize()` → **该截图从此永久 500**，因为缓存文件不会自愈，用户只能手动删 `backend/.cache`；②顶层非 dict（数组/字符串/`{}`）→ `dict(cached)` 抛 `TypeError`，`{}` 更隐蔽：不抛异常但被当成命中回给手机，而那份 body 没有 `type`/`fields`，iOS 侧解码失败；③写缓存失败（`cache_dir` 指向一个已存在的文件 → `os.makedirs` 抛 `FileExistsError`）会把**已经付费拿到的好结果**一起丢掉。修法：写临时文件 + `os.replace` 原子落盘、读取全容错且形状不对就退化为 miss、写失败只吞掉。原子写这条专门写了 `interrupted-write-keeps-the-previous-entry`：把 `pipeline.json` 换成「写一半就抛」的替身，断言磁盘上那份旧条目**逐字节不变**——非原子写会先 truncate 目标文件，这条检查就会红（变异探针 M11 已验证确实会红，而且 `write-is-atomic-and-leaves-no-temp-file` 抓不到它，说明「不留 .tmp」不是原子性的证据）。另外 mtime 落在未来（时钟回拨、拷贝来的缓存目录）此前算「永远新鲜」（`time.time()-mtime` 是大负数，永远不大于 ttl），现按过期处理。
+
+### 本轮变异探针结果
+11 个真实变异 **11/11 被点名的检查抓到、退出码均为 1**，还原后全套复跑仍绿（30 用例 + 13 server + 15 ark + 13 passes + 11 cache = 82 项）。其中 M5（去掉 epoch 区间检查）在 Windows 上由 `out-of-range-numbers-rejected` 抓到——这正说明单靠平台异常类型不足以做门禁，显式区间才是可移植的判据。
+
+

@@ -19,7 +19,13 @@
   - **判据**：①容量取消 = `steps=0` + 排队约 15 分钟（round 47 的指纹）；②自我抢占 = 取消时刻 ≈ 同 ref 下一个 run 的 `created_at` + 1~2 秒，且 job 可能带着**完整 steps** 被砍。
   - **后果与处置**：发布依据永远是「被发布那个 commit 的**分支** dispatch run 三 job 是否全绿」（本轮 = `50878266030`），main ref 被自己抢占成红**不影响发布合法性**，也不是代码回归。想让 main 也留一条绿：合并后**等 main 的 run 跑完再推文档**（round 48 同样被自己的文档 push 抢占过：`50779578589` cancelled、文档 run `50780328002` success）。
 - 签名产物/日志下载需两步（NoRedirect 拿 302 Location，再无 auth 头 urlopen），否则 403。**另外：`py ci.py log` 重定向到文件时必须 `export PYTHONIOENCODING=utf-8`**，否则 Windows 控制台默认 gbk，日志里的 BOM/中文会让打印抛 `UnicodeEncodeError`（round 49 白跑了一次）。
+- **round 50（2026-12-23）实测：容量取消可以只打中同一 run 里的一个 macOS job**。run `51150297179`（分支 `156b0db`）attempt 1：`backend-tests`（ubuntu）12 秒 success；`ios-build-and-test`（macos-15）真跑完，**steps=12、success、19:33:31→19:38:02**，日志实测 `Executed 105 tests, with 0 failures` + `** TEST SUCCEEDED **`；而 `sideload-ipa`（同样 macos-15）**steps=0、19:33:27→19:48:29 = 15m02s** 被 cancelled——完全符合 round 47 记下的容量指纹（从没排上 runner）。
+  - **判据补充**：不要因为「另一个 macOS job 绿了」就以为取消是代码问题；两个 macOS job 各自独立排队，免费层并发=1 时一个排上一个排不上很正常。
+  - **处置**：`POST /actions/runs/<id>/rerun-failed-jobs`（本轮返回 **201**）只重跑被取消的那个 job，已绿的 `ios-build-and-test`/`backend-tests` 结论保留——比重新 dispatch 整个 run 省一半 macOS 分钟。
+  - **门禁脚本要认 conclusion，不能认「跑完了」**：本轮驱动脚本 exit code 与 `ALL_GREEN` 不一致（bash 管道最后一条是 grep，退出码被它覆盖），发布脚本改成自己向 GitHub 复核「三 job 全部 `status=completed` 且 `conclusion=success` 且 `steps>0`」，因此正确拒绝了这次发布。这个「steps>0」条件正是用来挡住容量取消被误当成绿的。
 - 凭据：`git credential fill`（空格），token 用 `line.split('=',1)[1]` 解析；**绝不 `git credential reject`**（会清空 store，GCM 弹窗在云 VM 渲染不出）。
+- **round 50（2026-12-23）实测：`GET /actions/runs?head_sha=<完整40位>` 会返回空，即使 run 确实存在**。本轮 dispatch 拿到 204 accepted，随后 4 分钟内用 `head_sha` 过滤轮询 24 次全部为空、驱动脚本放弃；改用 `GET /actions/runs?branch=<分支>&per_page=10` 一次就列出了那个 run（`51148137227`，`head_sha` 字段与我传入的完全一致）。→ **判据**：找 run 用 `branch` 列出后在客户端比对 `head_sha`，别指望服务端的 `head_sha` 过滤。这个坑本轮白烧了一整个 CI 周期。
+- **round 50 实测：git bash 的 `/tmp/...` 与 Python 的 `/tmp/...` 不是同一个路径**。bash 里 `> /tmp/x.log` 落在 `C:\Users\<user>\AppData\Local\Temp\x.log`，而 Windows Python 的 `open("/tmp/x.log")` 解析成当前盘符根下的 `C:\tmp\x.log` → `FileNotFoundError`。→ 跨 bash/Python 传文件路径时，要么传 `os.path.expanduser("~")` 拼出来的绝对路径，要么干脆把值当**命令行参数**传（本轮改成让发布脚本直接收 run id，并自己向 GitHub 复核门禁，而不是读日志文件）。
 
 ## 代码/配置待办
 - **超时预算错配（round 49 实测发现，待用户拍板，本轮未擅自改）**：手机 `RecognitionClient.timeout = 90s`（`Sources/Networking/RecognitionClient.swift:67`，注释写「两次模型调用 + 可能的 repair」），而后端 `ArkClient` 默认 `timeout=45 / retries=2 / backoff=1.5` → **单次** Ark 调用最坏 `(2+1)×45 + 1 + 1.5 = 137.5s`，`pipeline.recognize` 最多 3 次调用（classify → extract/fallback → repair）→ 最坏约 **412.5s**。即一次瞬时 5xx/429 重试就足以让后端超过手机的 90s。

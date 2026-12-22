@@ -5,7 +5,7 @@
 ## 程序是什么
 - 名称：**喵卡 / PassCard** —— iOS 17 SwiftUI 应用，「浮屏/Floato」的克隆：截图 → OCR 识别 → 生成凭证卡 → 钉到锁屏 Live Activity。
 - 分发：免费签名 + **SideStore** 侧载到用户真实 iPhone（无 App Store、无 App Group）。
-- 后端：Python OCR/识别服务（`backend/`），局域网 HTTP。**纯 stdlib，Windows 本机 `py test_pipeline.py` 可全量验证**（round 48 起含 `test_server.py` 的 13 个 HTTP 契约检查，round 49 起含 `test_ark.py` 的 15 个 Ark 传输契约检查，CI 入口不变）。
+- 后端：Python OCR/识别服务（`backend/`），局域网 HTTP。**纯 stdlib，Windows 本机 `py test_pipeline.py` 可全量验证**（round 48 起含 `test_server.py` 的 13 个 HTTP 契约检查，round 49 起含 `test_ark.py` 的 15 个 Ark 传输契约检查，round 50 起含 `test_passes.py` 的 13 个字段校验/强制转换检查 + `test_cache.py` 的 11 个缓存检查；四个模块都挂在 `test_pipeline.py` 入口下，CI 入口不变，共 82 项）。
 - 组件：主 App（`Sources/`，33 个 .swift）、锁屏 Widget 扩展（`Widget/`）、工具脚本（`tools/`）。
 
 ## 技术栈
@@ -19,7 +19,8 @@
 - **CI 绿 ≠ 真机可用**：UI/动效类改动只能在用户的 iPhone 上验证。round 29–38 的卡片墙滚动就是反复「CI 全绿但真机坏」。这是自主发版门禁的最大缺口。
 
 ## 当前稳定版本
-见 `stable_version.md`。**v1.0.7**：main `3c5969a`（tag `v1.0.7`），侧载包 `喵卡-20261222-03-27.ipa`（3,220,368 B，**app 二进制与 v1.0.6 逐字节相同**，实测 Mach-O sha256 前缀均 `dd349e651b849ddf`——本轮纯后端改动），分支 dispatch CI run `50878266030` 三 job 全绿一次过，iOS **105 tests / 0 failures** + 后端 **30 用例 + 13 个 server HTTP 契约检查 + 15 个 ark 传输契约检查全绿**（实测日志）。上一版 v1.0.6 = `38231c6`（round 48，server.py HTTP 契约测试）。
+见 `stable_version.md`。**v1.0.8**：main `156b0db`（tag `v1.0.8`，回滚点 tag `pre-r50-20261223`=`13aa8aa`），侧载包 `喵卡-20261223-03-58.ipa`（3,220,364 B，**app 二进制与 v1.0.6/v1.0.7 逐字节相同**，实测 Mach-O sha256 前缀均 `dd349e651b849ddf`、3,082,784 B——round 49/50 都是纯后端改动），分支 dispatch CI run `51150297179`（attempt 1 的 `sideload-ipa` 被 macOS 容量取消 steps=0，`rerun-failed-jobs`→201，attempt 2 三 job 全绿），iOS **105 tests / 0 failures** + 后端 **82 项全绿**（30 用例 + 13 server + 15 ark + 13 passes + 11 cache，实测日志）。上一版 v1.0.7 = `3c5969a`（round 49，ark.py 传输契约测试）。
+- **后端在途**：round 50 修的是 `passes.py`（`is_blank`/`parse_number`/epoch 区间/拒绝 bool）与 `pipeline.py`（缓存原子写 + 全容错读 + 写失败不丢结果）——两者都只影响识别判决，不动 HTTP 契约，故 iOS 侧无需改动。
 - **在途（未发布）**：round 46「锁屏过期兜底 + 列表『已过期』分组」仍在分支 `auto/r46-lockscreen-expiry`（commit `bddae0c`，CI run `49768436285` 三 job 全绿、95 tests，已暂存 `喵卡-20261216-18-15.ipa`）。**属 UI 档，按门禁未合 main、未打 tag，待用户真机点头后才发布**。该分支基于 v1.0.4，合并时需与 main 上 round 47 的文档改动对齐；round 46 的详细记忆（含研究结论）也只在分支上。
 
 ## 核心模块地图
@@ -29,6 +30,7 @@
 - 锁屏：`Sources/Models/LiveActivityController.swift`、`Sources/Shared/PassActivityAttributes.swift`、`PassActivityIntents.swift`、`Widget/`。
 - App Intents 桥：`Sources/App/PassIntents.swift`（`AddPassIntent`，openAppWhenRun，仅 String/Bool 跨进程经 UserDefaults）。
 - 卡片墙：`Sources/Views/CardWall.swift`（round 38：TimelineView(.animation) 传送带 + 松手惯性 + 轻虚化）。
+- 后端（`backend/`，与 iOS 一一对应的另一半契约）：`server.py`（HTTP 入口，`/healthz` + `/recognize`，状态码与 iOS `RecognitionClientTests.swift` 互为镜像）、`pipeline.py`（分类→抽取/兜底→校验→归一化，含结果缓存，`CACHE_VERSION` 改动即让旧缓存失效）、`passes.py`（9 种票型目录 + `validate`/`normalise_fields`，**两者必须同一个判决**，共用 `is_blank`/`parse_number`）、`ark.py`（唯一花钱的路径，火山 Ark VLM，`transport`/`sleep` 可注入）、`prompts.py`、`measure.py`。
 - 其它：`PassStore`（持久化；round 42 起有 `init(directory:)` 测试隔离入口，`Tests/PassStorePersistenceTests.swift` 覆盖存取/字段编辑/损坏文件隔离/删除与拒绝键）、`PassReminders`、`PassEventKit`、`PassHistory`、`PassSearch`、`PassSeatMap`、`PassImport`、`TextSnapshot`。
 
 ## 自主运行（round 41 起）

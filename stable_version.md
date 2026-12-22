@@ -1,6 +1,24 @@
 # 当前稳定版本 · stable_version.md
 
-## v1.0.7（当前稳定，= round 49 产物，2026-12-22）
+## v1.0.8（当前稳定，= round 50 产物，2026-12-23）
+- **Git**：`main` @ `156b0db`，tag `v1.0.8`；本轮回滚检查点 tag `pre-r50-20261223` = `13aa8aa`（本地）。分支 `auto/r50-coercion-cache-hardening` 保留（含 `a9563e6` 代码 + `156b0db` 注释修正两个 commit）。
+- **侧载包**：`喵卡-20261223-03-58.ipa`，3,220,364 B，sha256 前缀 `b1d984830e9584eb`，已落 `~/Desktop/PASSCARD`（现 10 个包）与 `~/Desktop/ipa`（现 42 个包），历史包一个没动。**app 二进制与 v1.0.6/v1.0.7 逐字节相同**——实测该包内 `Payload/PassCard.app/PassCard` sha256 前缀 `dd349e651b849ddf`、3,082,784 B；Widget `.appex` 在位、`Assets.car` 在位、包内 222 个条目。本轮纯后端改动，后端不进 ipa。
+- **CI**：分支 ref dispatch run `51150297179`。attempt 1：`backend-tests`（ubuntu，steps=8）12 秒 success、`ios-build-and-test`（macos-15，steps=12）success，而 `sideload-ipa` **steps=0、19:33:27→19:48:29=15m02s 被容量取消**（round 47 记下的指纹，非代码错）→ `POST rerun-failed-jobs`（返回 **201**，只重跑被取消的 job、已绿结论保留）→ attempt 2 `sideload-ipa` steps=10 **success**。**三 job 全绿，无空 job**。侧载包取自该 run 产物；main 为 fast-forward 合并，tree 与该 run 完全一致。
+- **测试**：iOS 侧 **105 tests / 0 failures** + `** TEST SUCCEEDED **`（实测自 `ios-build-and-test` 日志 `Executed 105 tests, with 0 failures`；未改 Swift 故计数与 v1.0.7 相同）；后端侧 **30 个 pipeline 用例 + 13 个 server HTTP 契约检查 + 15 个 ark 传输契约检查 + 新增 13 个 passes 强制转换契约检查 + 新增 11 个 pipeline 缓存契约检查 = 82 项全部通过**（实测自 `backend-tests` 日志，本地 py3.12 与 CI ubuntu 3.12 双重实测）。
+- **本轮改动（后端 `passes.py` + `pipeline.py`：6 处实测缺陷修复 + 24 个新契约检查）**——全部由一次性探针**实测复现**后才修，不是推测：
+  - ①**空字符串可选字段白花一次付费 repair 调用**：模型对截图里没有的字段常回 `""`，`validate` 把 `arrive_at: ""` 判成结构性错误（不以 `missing required field` 开头）→ `pipeline` 触发一轮 repair（花钱），修不好就 `ok=False` → 422，而 `normalise_fields` 本来就会把这个字段直接丢掉。现在 `validate` 的 required/enum/datetime/number 四支统一走新的 `is_blank`。
+  - ②**全角 `￥`(U+FFE5) 被判非数字**：`validate` 只抹半角 `¥`(U+00A5)，`normalise_fields` 两个都抹 → `"￥39.9"`（中文截图常见写法）两侧判决相反，代价同上。两侧改用同一个 `parse_number`（噪声集 = 两侧原有的并集 `,`/`¥`/`￥`，不扩大）。
+  - ③**epoch 毫秒在 Windows 抛 `OSError` 变裸 500**：实测 `parse_datetime(1764300000000)` → `OSError: [Errno 22] Invalid argument`，而两个调用点只 `except ValueError` → 逃出 `recognize()` → 服务端 500 `internal:`。官方文档明确 `fromtimestamp` 的可接受范围**依赖平台**，故加显式 `EPOCH_MIN=0`/`EPOCH_MAX=4102444800`（2100-01-01）区间，并把 `OSError`/`OverflowError` 统一转成 `ValueError`，判决不再依赖平台。**没有**采用「按位数猜单位自动换算」——猜错会把日期悄悄挪到另一天，比 500 更坏；改为落入既有的「结构性错误 → repair 一轮」让模型自己重述。
+  - ④**`bool` 被当成 int 时间戳**：`depart_at: true` 此前静默变成 1970-01-01 且 `validate` 判它合法。现在显式拒绝。
+  - ⑤**半写缓存文件让该截图永久 500**：实测截断文件 → `json.load` 抛 `JSONDecodeError` 逃出 `recognize()`；顶层非 dict（数组/字符串）→ `dict(cached)` 抛 `TypeError`；`{}`/缺 `type` → 不抛异常但被当命中回给手机，那份 body 没有 `type`/`fields`，iOS 侧解码失败。缓存文件不会自愈，用户只能手删 `backend/.cache`。改为**写临时文件 + `os.replace` 原子落盘**，读取全容错、形状不对就退化为 miss。
+  - ⑥**写缓存失败会连好结果一起丢 + mtime 在未来算「永远新鲜」**：实测 `cache_dir` 指向一个已存在的文件 → `os.makedirs` 抛 `FileExistsError` → 已付费的好结果被丢弃变 500；现在写失败只吞掉（缓存是优化，不能毁掉主路径）。时钟回拨/拷贝来的缓存目录让 `time.time()-mtime` 成大负数、永远不大于 ttl → 加 `age < 0` 判为过期。
+- **测试**：新增 `backend/test_passes.py`（13 个契约检查，含 `currency-text-agrees-between-validate-and-normalise` 直接钉住「validate 不报错 ⟺ normalise 出 float」这条不变式、9 种凭证类型逐个全字段往返、中文日期格式表逐项、epoch/bool/垃圾值不得抛异常）与 `backend/test_cache.py`（11 个，含 `interrupted-write-keeps-the-previous-entry`：把 `pipeline.json` 换成写一半就抛的替身，断言磁盘上旧条目**逐字节不变**）。两个 harness 都 per-check 捕获异常，单个检查崩溃不会带走其余检查。因 PAT 无 `workflow` scope，照旧挂进 `test_pipeline.py` 的 `__main__`（+6 行），CI 入口不变。
+- **测试有效性已用变异探针实测**：注入 11 个真实变异，**11/11 都被点名的检查抓到、退出码均为 1**，还原后全套复跑仍 82 项全绿。其中 M11（把原子写改回直接写目标文件）**只有** `interrupted-write-keeps-the-previous-entry` 抓得到——`write-is-atomic-and-leaves-no-temp-file` 抓不到，说明「不留 .tmp」不是原子性的证据。M5（去掉 epoch 区间）在 Windows 上由 `out-of-range-numbers-rejected` 抓到，正说明单靠平台异常类型不足以做门禁。
+- **质量理由**：`passes.py` 的 `validate`/`normalise_fields` 决定「一张卡算不算识别成功」，`pipeline.py` 的缓存决定「同一张截图第二次要不要再花钱」——两者都在唯一花钱的路径上，而此前 `passes.py` 的强制转换与 `pipeline.py` 的缓存分支**零覆盖**。这 6 处不是理论风险：①②每次遇到空字段/全角￥都白花一次 repair 调用并把好卡打成 422；③在用户实际运行后端的 Windows 上是裸 500；⑤一旦发生就永久坏且用户无法自愈。
+- **质量门禁**：纯后端改动（app 二进制逐字节同 v1.0.6/v1.0.7，实测 Mach-O sha256 前缀一致），无任何视觉/交互/app 行为变化 → 不触发「等真机点头」；iOS 既有 105 测试仍绿；后端 82 项全绿（本地 + CI 双实测，失败路径 exit 1 也验过）；`compileall` 过、CI 密钥/隐私扫描 clean；构建与打包正常（widget 扩展 + Assets.car 校验步全过）；无新增严重错误；关键文件完整；版本记录完整。
+- **未决**：方案A 真机复验仍欠（round 39 起）；v1.0.2 的 OCR 输入画质提升仍待真机 + 后端实测识别准确率；round 46 的 UI 改动仍在分支 `auto/r46-lockscreen-expiry` 等真机点头；**超时预算错配**（手机 90s vs 后端最坏 137.5s × 最多 3 次）仍待用户拍板，见 `known_issues.md`。本轮新记两个小候选：`NUMBER_NOISE` 是否该再收 `元`/全角逗号（本轮刻意不扩大，因无实测缺陷支撑）；epoch 毫秒是否值得做「按位数换算」（本轮刻意拒绝，理由见上）。
+
+## v1.0.7（= round 49 产物，2026-12-22）
 - **Git**：`main` @ `3c5969a`，tag `v1.0.7`；本轮回滚检查点 tag `pre-r49-20261222` = `94e51e9`（本地）。
 - **侧载包**：`喵卡-20261222-03-27.ipa`，3,220,368 B，sha256 前缀 `942a7cb22a56f9b0`，已落 `~/Desktop/PASSCARD` 与 `~/Desktop/ipa`（历史包一个没动）。**app 二进制与 v1.0.6 逐字节相同**——实测两包内 `Payload/PassCard.app/PassCard` 的 sha256 前缀均为 `dd349e651b849ddf`、均 3,082,784 B；本轮纯后端改动，后端不进 ipa。
 - **CI**：分支 ref dispatch run `50878266030` 三 job 全绿（`ios-build-and-test` / `sideload-ipa` / `backend-tests`，无失败步骤，一次过、无容量取消）；侧载包取自该 run 产物。main 为 fast-forward 合并，tree 与该 run 完全一致。
@@ -90,6 +108,6 @@
 
 ## 版本号规则（遵循指令）
 - 修 Bug → PATCH；加功能 → MINOR；重大架构变更 → MAJOR。
-- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、v1.0.2（round 43 方案A 截图去重复有损编码）、v1.0.3（round 44 拒绝键集合有界化）、v1.0.4（round 45 ImagePreparer 契约测试，纯测试、app 二进制同 v1.0.3）、v1.0.5（round 47 RecognitionClient 传输契约测试 + URLSession 注入）、v1.0.6（round 48 后端 server.py HTTP 契约测试，app 二进制同 v1.0.5）、**v1.0.7（round 49 后端 ark.py 传输契约测试 + 2 处边界崩溃修复 + 密钥不回泄，app 二进制同 v1.0.6，当前稳定）**。
-- **版本号补充规则**：纯测试/纯文档改动不改变 ipa 里的 app 二进制；为保留 main 绿状态 lineage 仍可打 PATCH tag，但要在记录里写明「app 同上一版」，避免误以为交付物变了。
-- 下一个候选：`AutoCollect` 前台同步编排测试（剪贴板拾取 / 日历静默导入 / 回到 App 自动钉 / 每日定时钉的去重与拒绝键交互，纯数据编排、CI 可测，但需先把 `EventKit`/`UserDefaults` 依赖抽出注入点，属结构改动，先评估收益）；`PassStore.setField` 防抖写（**已评估：人手速单次编辑非热路径、无实测瓶颈、防抖引入丢改动风险 → 暂不做**）；新增功能 → v1.1.0。
+- 已发布：v1.0.0（round 40 性能记忆化）、v1.0.1（round 42 数据层性能 + 测试补强）、v1.0.2（round 43 方案A 截图去重复有损编码）、v1.0.3（round 44 拒绝键集合有界化）、v1.0.4（round 45 ImagePreparer 契约测试，纯测试、app 二进制同 v1.0.3）、v1.0.5（round 47 RecognitionClient 传输契约测试 + URLSession 注入）、v1.0.6（round 48 后端 server.py HTTP 契约测试，app 二进制同 v1.0.5）、v1.0.7（round 49 后端 ark.py 传输契约测试 + 2 处边界崩溃修复 + 密钥不回泄，app 二进制同 v1.0.6）、**v1.0.8（round 50 后端 passes.py 强制转换 + pipeline.py 缓存的 6 处实测缺陷修复 + 24 个契约检查，app 二进制同 v1.0.7，当前稳定）**。
+- **版本号补充规则**：纯测试/纯文档/纯后端改动不改变 ipa 里的 app 二进制；为保留 main 绿状态 lineage 仍可打 PATCH tag，但要在记录里写明「app 同上一版」并**实测两包内 Mach-O 的 sha256 佐证**（round 49、50 都这么做），避免误以为交付物变了。
+- 下一个候选：`AutoCollect` 前台同步编排测试（剪贴板拾取 / 日历静默导入 / 回到 App 自动钉 / 每日定时钉的去重与拒绝键交互，纯数据编排、CI 可测，但需先把 `EventKit`/`UserDefaults` 依赖抽出注入点，属结构改动，先评估收益）；`pipeline.py` 的 repair 决策路径（哪些错误该修、修不好怎么降级）现已有缓存与强制转换覆盖，剩下 repair 分支本身；`PassStore.setField` 防抖写（**已评估：人手速单次编辑非热路径、无实测瓶颈、防抖引入丢改动风险 → 暂不做**）；新增功能 → v1.1.0。
