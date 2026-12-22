@@ -85,10 +85,11 @@ _CN_DATETIME_FORMATS = (
 )
 
 
-# A numeric timestamp outside this window is almost certainly epoch
-# milliseconds, which datetime.fromtimestamp accepts on Linux and rejects with
-# OSError on Windows -- the platform the backend actually runs on. Bounding it
-# explicitly keeps the verdict the same everywhere instead of platform luck.
+# Measured on this box (Windows, py3.12): fromtimestamp(1764300000000) -- epoch
+# milliseconds, which models do emit -- raises OSError, not ValueError, so it
+# escaped both callers and became a bare 500. The range fromtimestamp accepts is
+# platform-dependent (Python docs), so the verdict is bounded here explicitly
+# instead of being left to whichever C library happens to be underneath.
 EPOCH_MIN = 0.0
 EPOCH_MAX = 4102444800.0  # 2100-01-01
 
