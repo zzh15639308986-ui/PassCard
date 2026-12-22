@@ -85,9 +85,35 @@ _CN_DATETIME_FORMATS = (
 )
 
 
+# A numeric timestamp outside this window is almost certainly epoch
+# milliseconds, which datetime.fromtimestamp accepts on Linux and rejects with
+# OSError on Windows -- the platform the backend actually runs on. Bounding it
+# explicitly keeps the verdict the same everywhere instead of platform luck.
+EPOCH_MIN = 0.0
+EPOCH_MAX = 4102444800.0  # 2100-01-01
+
+NUMBER_NOISE = (",", "\u00a5", "\uffe5")
+
+
+def parse_number(value):
+    """Validate and normalise must agree on what counts as a number, otherwise
+    a good card is judged invalid and pays for a repair round."""
+    text = str(value).strip()
+    for noise in NUMBER_NOISE:
+        text = text.replace(noise, "")
+    return float(text.strip())
+
+
 def parse_datetime(value):
+    if isinstance(value, bool):
+        raise ValueError("not a timestamp: %r" % value)
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value)
+        if not EPOCH_MIN <= value <= EPOCH_MAX:
+            raise ValueError("timestamp out of range: %r" % value)
+        try:
+            return datetime.fromtimestamp(value)
+        except (OSError, OverflowError, ValueError) as exc:
+            raise ValueError("timestamp out of range: %r (%s)" % (value, exc))
     if not isinstance(value, str):
         raise ValueError("not a string")
     text = value.strip()
@@ -131,14 +157,21 @@ def normalise_fields(pass_type, fields):
                 out[key] = value
         elif key in NUMBER_FIELDS:
             try:
-                out[key] = float(str(value).replace(",", "").replace("¥", "")
-                                 .replace("￥", "").strip())
+                out[key] = parse_number(value)
             except ValueError:
                 warnings.append("%s: not a number (%r)" % (key, value))
                 out[key] = value
         else:
             out[key] = value.strip() if isinstance(value, str) else value
     return out, warnings
+
+
+def is_blank(value):
+    """Models routinely answer "" for a field the screenshot does not show.
+    normalise_fields drops those, so validate must not report them either --
+    otherwise the pipeline pays for a repair round on a value that is about to
+    be discarded, and a readable card comes back as failed."""
+    return value is None or (isinstance(value, str) and not value.strip())
 
 
 def validate(pass_type, fields):
@@ -150,18 +183,17 @@ def validate(pass_type, fields):
     errors = []
 
     for key in spec["required"]:
-        value = fields.get(key)
-        if value is None or (isinstance(value, str) and not value.strip()):
+        if is_blank(fields.get(key)):
             errors.append("missing required field %r" % key)
 
     for key, allowed in spec.get("enums", {}).items():
         value = fields.get(key)
-        if value is not None and str(value).lower() not in allowed:
+        if not is_blank(value) and str(value).lower() not in allowed:
             errors.append("%s=%r not in %s" % (key, value, "/".join(allowed)))
 
     for key in DATETIME_FIELDS:
         value = fields.get(key)
-        if value is None:
+        if is_blank(value):
             continue
         try:
             parse_datetime(value)
@@ -170,10 +202,10 @@ def validate(pass_type, fields):
 
     for key in NUMBER_FIELDS:
         value = fields.get(key)
-        if value is None:
+        if is_blank(value):
             continue
         try:
-            float(str(value).replace(",", "").replace("¥", "").strip())
+            parse_number(value)
         except ValueError:
             errors.append("%s: not a number (%r)" % (key, value))
 

@@ -62,18 +62,37 @@ class RecognitionPipeline:
         path = self._cache_path(digest)
         if not path or not os.path.exists(path):
             return None
-        if time.time() - os.path.getmtime(path) > self.cache_ttl:
+        age = time.time() - os.path.getmtime(path)
+        if age < 0 or age > self.cache_ttl:
             return None
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
+        try:
+            with open(path, encoding="utf-8") as handle:
+                cached = json.load(handle)
+        except (OSError, ValueError):
+            return None
+        # A half-written or hand-edited cache file must degrade to a miss: if it
+        # reached recognize() the same screenshot would fail forever.
+        if not isinstance(cached, dict) or not cached.get("type"):
+            return None
+        return cached
 
     def _cache_put(self, digest, result):
         path = self._cache_path(digest)
         if not path:
             return
-        os.makedirs(self.cache_dir, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
-            json.dump(result, handle, ensure_ascii=False)
+        tmp = path + ".tmp"
+        try:
+            os.makedirs(self.cache_dir, exist_ok=True)
+            with open(tmp, "w", encoding="utf-8") as handle:
+                json.dump(result, handle, ensure_ascii=False)
+            os.replace(tmp, path)
+        except (OSError, ValueError, TypeError):
+            # The cache is an optimisation; a full disk or an unwritable
+            # directory must not discard a result the model was already paid for.
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
     def recognize(self, image_bytes, mime="image/jpeg"):
         digest = hashlib.sha256(image_bytes).hexdigest()

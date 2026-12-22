@@ -505,4 +505,10 @@ if __name__ == "__main__":
     print()
     import test_ark
     exit_code |= test_ark.run()
+    print()
+    import test_passes
+    exit_code |= test_passes.run()
+    print()
+    import test_cache
+    exit_code |= test_cache.run()
     sys.exit(exit_code)
