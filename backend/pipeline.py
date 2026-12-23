@@ -7,9 +7,12 @@ import time
 
 import prompts
 from ark import ArkError, encode_image
-from passes import PASS_TYPES, SPEC, TYPE_LABELS, normalise_fields, validate
+from passes import (PASS_TYPES, SPEC, TYPE_LABELS, is_blank, normalise_fields,
+                    validate)
 
 UNKNOWN = "unknown"
+
+MISSING_PREFIX = "missing required field"
 
 # Bump whenever stored results must be invalidated (e.g. a fix that changes
 # what a correct result looks like). Old cache files simply stop matching.
@@ -44,6 +47,28 @@ def unwrap(raw):
         declared = resolve_type(str(raw.get("type", "")))
         return declared, raw["fields"]
     return None, raw
+
+
+def split_errors(errors):
+    """A missing required field means the screenshot genuinely lacks it. Sending
+    that to repair makes the model invent values to fill the gap (a fabricated
+    train number was observed), so only structural problems (bad dates, enums,
+    numbers) earn a repair round; missing fields are downgraded to warnings."""
+    structural = [e for e in errors if not e.startswith(MISSING_PREFIX)]
+    missing = [e for e in errors if e.startswith(MISSING_PREFIX)]
+    return structural, missing
+
+
+def merge_repair(original, repaired):
+    """The repair round only sees the structural errors and its prompt tells it
+    to leave everything else alone, so a key it dropped or blanked keeps the
+    value the first extraction read. Accepting the repaired object wholesale
+    let one paid round delete a correct train_no / price, and the truncated
+    result was then cached as a hit."""
+    merged = dict(original)
+    merged.update({key: value for key, value in repaired.items()
+                   if not is_blank(value)})
+    return merged
 
 
 class RecognitionPipeline:
@@ -159,32 +184,35 @@ class RecognitionPipeline:
 
         errors = validate(pass_type, fields)
         if errors:
-            # A missing required field means the screenshot genuinely lacks it.
-            # Sending that to repair makes the model invent values to fill the
-            # gap (a fabricated train number was observed), so only structural
-            # problems (bad dates, enums, numbers) get a repair round; missing
-            # fields are downgraded to warnings and the result is accepted.
-            structural = [e for e in errors
-                          if not e.startswith("missing required field")]
-            missing = [e for e in errors
-                       if e.startswith("missing required field")]
+            structural, missing = split_errors(errors)
             if structural and self.repair:
                 try:
                     _, repaired = unwrap(self.client.complete_json(
                         prompts.extract_system(pass_type),
                         prompts.repair_user(pass_type, structural), data_url))
-                    new_errors = validate(pass_type, repaired)
-                    new_structural = [e for e in new_errors
-                                      if not e.startswith("missing required field")]
-                    if len(new_structural) < len(structural):
-                        fields, structural = repaired, new_structural
-                        missing = [e for e in new_errors
-                                   if e.startswith("missing required field")]
+                    # Judge the object that will actually be served: merging
+                    # first is what makes "fewer structural errors" mean the
+                    # card the phone gets is better, not just the raw payload.
+                    candidate = merge_repair(fields, repaired)
+                    candidate_errors = validate(pass_type, candidate)
+                    candidate_structural, candidate_missing = split_errors(
+                        candidate_errors)
+                    if len(candidate_structural) < len(structural):
+                        dropped = sorted(key for key, value in fields.items()
+                                         if not is_blank(value)
+                                         and is_blank(repaired.get(key)))
+                        if dropped:
+                            warnings.append(
+                                "repair omitted %s, kept the first extraction"
+                                % ", ".join(dropped))
+                        fields = candidate
+                        structural = candidate_structural
+                        missing = candidate_missing
                     else:
                         warnings.append("repair attempt did not improve result")
                 except ArkError as exc:
                     warnings.append("repair failed: %s" % exc)
-            warnings.extend("accepted without %s" % e.split("missing required field ", 1)[-1]
+            warnings.extend("accepted without %s" % e.split(MISSING_PREFIX + " ", 1)[-1]
                             for e in missing)
             errors = structural
 

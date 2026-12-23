@@ -511,4 +511,7 @@ if __name__ == "__main__":
     print()
     import test_cache
     exit_code |= test_cache.run()
+    print()
+    import test_repair
+    exit_code |= test_repair.run()
     sys.exit(exit_code)
