@@ -114,4 +114,26 @@ round 47 只在 iOS 侧钉了「422 我认、5xx 我读 `error` 字段」；`ser
 ### 本轮变异探针结果
 11 个真实变异 **11/11 被点名的检查抓到、退出码均为 1**，还原后全套复跑仍绿（30 用例 + 13 server + 15 ark + 13 passes + 11 cache = 82 项）。其中 M5（去掉 epoch 区间检查）在 Windows 上由 `out-of-range-numbers-rejected` 抓到——这正说明单靠平台异常类型不足以做门禁，显式区间才是可移植的判据。
 
+## Round 51 · 2026-12-24
+
+本轮不联网：目标是 `pipeline.py` 的 repair 决策路径——付费路径上最后一块零覆盖分支，且能在 Windows 本机离线全量验证（0 macOS 分钟）。仍是「先探针后改码」：写一次性探针把假 client 的第二次回复排成各种形态，实测复现缺陷才动手。四条内部结论。
+
+### 结论 1：「验收的对象」必须就是「交付的对象」
+原代码是 `errors = validate(pass_type, repaired)` 后「结构性错误变少就 `fields = repaired`」——判分跑在模型的**原始回复**上，而写进卡、写进缓存、回给手机的正是**同一份**回复，判分只是碰巧发生在它身上。这个耦合在「repair 会省略字段」时立刻翻车：探针实测一张火车票卡被削成只剩 `depart_at`（`train_no`/`from_station`/`seat` 全没了），一张订阅卡丢了已正确归一化的 `price`（`"￥25.00"`→25.0 被空值覆盖），两者都 `ok=True`、都没有 warning，然后被缓存 24h（round 50 的缓存不自愈语义在这里变成放大器）。修法的重心不是「加个字段数比较」，而是**先合成将要交付的对象再判它**：`candidate = merge_repair(fields, repaired)` → `validate(candidate)` → 用**合并后**的结构性错误数决定是否采纳。这样「变好了」这句话的含义从「原始 payload 变好了」变成「手机拿到的卡变好了」。配套钉了一条 8 场景矩阵检查 `the-served-object-is-the-one-that-was-validated`，把这条不变式与具体实现解耦。
+
+### 结论 2：模型省略字段是**正确**行为，不能靠改提示词解决
+`prompts.repair_user` 明确写着「只修正上面列出的问题；截图里没有的字段保持省略，不要为了凑齐字段而编造值」——这是 round 50 之前刻意加的，因为编造一个不存在的车次号比留空更坏。所以 repair 回复里少键不是模型出错，是它在遵守指令；错的是**调用方把「少键」当成「改好了」**。结论：与模型的行为契约冲突时，改调用方的合并语义，而不是改提示词（改提示词只会把「丢字段」换成「编字段」，后者更难发现）。同理，`split_errors` 把「缺必填」从结构性错误里摘出来降级为 warning，也正是承认「截图真的没有这个字段」是一种合法输出——这条政策与 round 50 的 `is_blank`（空串可选字段不判错、不花钱修）是同一条，只是这次落在 repair 的触发条件上。
+
+### 结论 3：repair 只能是「并集」，不能是「替换」
+`merge_repair(original, repaired)` 的语义是 `dict(original)` 再用**非空**的 repaired 值覆盖。两个方向都要测：①repair 不许删（`repair-cannot-drop-fields-the-first-extraction-read`、`repair-cannot-blank-a-required-field`、`repair-cannot-drop-a-correct-number-field`）；②repair 可以加（`repair-may-add-fields-the-first-pass-missed`——第一次漏读的字段被补回来，这是 repair 存在的意义，不能被「保守」一刀切掉）。被恢复的字段要**如实报出来**（`repair omitted seat, from_station, kept the first extraction`），否则用户/日志看到的是一次干净的修复，掩盖了模型第二轮的质量问题。整轮驳回的情形也测了：repair 把一个本来正确的字段改坏（`repair-that-breaks-a-good-field-is-rejected`）、repair 完全没碰坏字段（`repair-that-omits-the-broken-field-changes-nothing`）、传输抛 `ArkError`、payload 不可解析——四种都保留第一次的结果，绝不把已付费的好卡换成更差的。
+
+### 结论 4：变异探针必须先证明变异体自己跑得起来
+10 个变异 10/10 被抓、exit=1，但 M4 第一版是**假命中**：我把 `merged.update({key: value … .items()})` 改成了 `… .items())`（少一个 `}`）→ `SyntaxError`。测试文件根本没导入成功，于是任何变异都会显示「MISSED / exit=1」，看着像抓到了。判据补上「变异体必须能被 import 并跑到 FAIL 行，否则该探针作废」，修正后 M4 由 `repair-cannot-blank-a-required-field` + `merge-repair-is-a-union-that-never-blanks` 正常抓到；随后连跑 3 次全套（exit 0、0 条 FAIL）确认无残留不确定性——期间 M5 曾在一次运行里多报一个 catcher，修正 M4 后再未复现，归因于前一个变异留下的 SyntaxError 状态。这条与 round 49 的「全绿不等于有用」是一对：**全绿可能是装饰，全红也可能是装饰**。
+
+### 故意没做的两件事
+①**fallback 分支的重抽取**：探针顺带实测到分类器回 `unknown` 走 fallback 后，若 fallback 已给出可用卡、唯一缺陷是截图确实没有的必填字段，`recognize` 仍会再发一次抽取调用（`calls=3 ok=True`，最终字段与 fallback 那次**完全一样**）——白花一次调用和一次延迟，且与本轮刚给 repair 确立的政策相反。没改的原因：一是它属**行为改动**（改的是「什么时候值得再问一次模型」的识别质量取舍），二是本轮的门禁 run 已与 `537c4517` 一一对应，中途改码就得重跑一整轮。已记入 `next_tasks.md` 候选与 `known_issues.md`。②**不给 repair 加「字段数不得减少」的硬门禁**：那会驳回合法的「用正确值替换掉一个多余的错值」场景；正确判据是合并后的结构性错误数，而不是键的个数。
+
+### 本轮变异探针结果
+10 个真实变异 **10/10 被点名的检查抓到、退出码均为 1**，还原后全套复跑仍绿（30 用例 + 13 server + 15 ark + 13 passes + 11 cache + **16 repair** = **98 项**）。CI 侧：分支 dispatch run `51418672323` 三 job 全绿一次过（steps=12/10/8，无容量取消），发版脚本独立复核 `conclusion=success`+`steps>0`+ff 祖先关系 → `GATE_VERDICT=GREEN`；实测包内 Mach-O sha256 前缀 `dd349e651b849ddf`、3,082,784 B，与 v1.0.6/v1.0.7/v1.0.8 逐字节相同 → 视觉零变化，不触发真机点头。
+
 
