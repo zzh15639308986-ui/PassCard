@@ -50,6 +50,7 @@
 - **按 round 51 教训 16 先修好发布脚本**：`~/passcard-r52/ci.py` 的 `/logs` 按 gzip 魔数与 Content-Type 分流解压（不再 `json.loads` 二进制）、`build_opener(NoRedirect)` **真正装上**（302 的 `Location` 不再是 `None`）、各子命令（dispatch/watch/gate/rerun/logs/stage）**独立可重入**、stage 在目标路径已存在时直接拒绝；找 run 用 `?branch=` 再客户端比对完整 40 位 sha；门禁判据 = 三个点名 job 全部 `status=completed` + `conclusion=success` + `steps>0`。
 - **纯后端改动**：`git diff --stat pre-r52-20261225 HEAD` 只有 `backend/` 四个文件（pipeline.py +57/-21、test_fallback.py 新增 355、test_pipeline.py +3、test_repair.py 12 行改引用），Swift 源码零变更 → app 二进制预期与 v1.0.6–v1.0.9 逐字节相同，**不触发「等真机点头」**。
 - **评估过但没做**：①「空卡当成功交付」（P11）与 ②「`unknown` 的 ok 语义与 `PassStore.swift:80` 的分支错位」——两条都会让手机上多出一行文字，属用户可见文案的触达变化，按分级门禁记入待拍板区（见顶部与 `known_issues.md`）；③跳过 fallback 边第三次调用——需用户授权花真 key 做 A/B 实测；④超时预算错配的三个修法（仍等拍板）；⑤round 46 UI 项（门禁禁止自动合，仍等点头）。
+- **main 自己的 push run `51653377305`（同一 sha `dd254bf`）这次三 job 全绿**（steps=12/10/8，`ios-build-and-test` 19:41:26→19:46:39Z）——round 50/51 连续两轮容量取消后，这次真排上了 runner。文档提交 `c0c8f23` 仍按惯例等它 settled 才推，避免 `concurrency` 自我抢占。**但发布依据照旧取分支 dispatch run `51651979914`**：main 的自动 run 能不能排上 runner 不可控，不能当门禁证据。
 
 ## 上一轮（round 51）实际动作
 - 选 round 48/49/50 一路记下的 C 区最后一块**付费路径零覆盖分支**：`pipeline.py` 的 repair 决策路径（哪些错误值得花一次模型调用去修、修不好怎么降级）。理由和前几轮一样：`backend/` 是仓库里唯一能在 Windows 本机跑完的部分，迭代零 macOS 分钟、不受 runner 容量摆布。
