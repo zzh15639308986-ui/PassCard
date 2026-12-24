@@ -137,3 +137,31 @@ round 47 只在 iOS 侧钉了「422 我认、5xx 我读 `error` 字段」；`ser
 10 个真实变异 **10/10 被点名的检查抓到、退出码均为 1**，还原后全套复跑仍绿（30 用例 + 13 server + 15 ark + 13 passes + 11 cache + **16 repair** = **98 项**）。CI 侧：分支 dispatch run `51418672323` 三 job 全绿一次过（steps=12/10/8，无容量取消），发版脚本独立复核 `conclusion=success`+`steps>0`+ff 祖先关系 → `GATE_VERDICT=GREEN`；实测包内 Mach-O sha256 前缀 `dd349e651b849ddf`、3,082,784 B，与 v1.0.6/v1.0.7/v1.0.8 逐字节相同 → 视觉零变化，不触发真机点头。
 
 
+
+## Round 52 · 2026-12-25
+
+本轮没有联网研究：研究对象是**自己仓库里 round 51 留下的一条待办结论**——「fallback 分支也在白花一次付费重抽取，下一轮把 `split_errors` 政策贯彻过去」。复核后这条结论**部分被推翻**，而它旁边藏着两个真缺陷。
+
+### 结论 1：离线探针量得到「决策逻辑」，量不到「模型行为」，两者不许混写
+round 51 的记录是「探针实测 `calls=3 ok=True`，最终字段与 fallback 那次**完全一样**」。前半句是实测（调用次数是决策逻辑，假 client 也算数），后半句不是——那个「完全一样」是探针作者**自己排进队列的响应**。本机无 Ark key、协议第十一节禁止自主花钱，所以「重问一次模型会不会读回缺的字段」这个问题**离线不可决**。教训：写探针结论时要把「我量到的」和「我假设的」分开措辞，否则下一轮会把假设当基线。
+
+### 结论 2：同一条政策跨边移植前，先比两边的「输入信息量」
+「缺必填 = 截图真的没有 → 不花钱修」在 repair 边成立，是因为 `prompts.repair_user` 之前模型已经看过 `extract_user(pass_type)`（**逐项列出该类型必填字段**）并被明确要求「截图里没有的字段保持省略」——省略因此是强证据。而 fallback 边走的是 `prompts.FALLBACK_USER`：通用提示词，只举了 `train_no / depart_at / seat / code / title / plate_no / service` 之类**例子**，从没告诉模型这一类型的必填项是什么。所以同一次省略在这里是**弱证据**，而 typed 重问是唯一可能把字段读回来的机制——`test_pipeline.py` 既有用例 `fallback-invalid-triggers-typed-extract`（fallback 只读到 `from_station` → 第三次调用补回 `train_no`/`depart_at`）钉的正是这个价值。
+→ **决定不省这次调用**，改为保证它**不可能让卡变差**；并把「故意不省」本身钉成契约（`a-missing-required-field-still-buys-a-typed-reread`）+ 一个专门验它会被抓的变异（M8「缺必填就提前 return，跳过重读」）。若将来真要省，需要用户授权花真 key 做 A/B：同一批真实截图跑两种策略，比字段召回率与 token 成本。
+
+### 结论 3：实测到的两个真缺陷，都是 round 51 修过的同一个缺陷长在上一条边
+探针 P4/P5：fallback 读全了一张火车票（`train_no`/`from_station`/`seat` 都在，只有 `depart_at` 是「11月28日下午两点半」），typed 重读只回 `{depart_at: ISO}` → pipeline 把整份 fallback 结果丢掉换成它，交付 `fields={depart_at}`、`ok=True`、`errors=[]`，**这份残卡还被缓存 24h**，再看一次直接命中、零调用、永远不自愈。对照 P8：同样的有损回复走 repair 边（round 51 已修）→ 四个字段全在 + warning 点名。同一条不变式，一条边修了、上一条边没修。
+探针 P7：typed 重读超时 → `fields={}`、`ok=False`、errors 只有传输原文。**三次付费换来一张空卡**，而 fallback 明明读出了车次与座位；iOS 侧 `PassStore` 会插入一张空卡并提示「识别不完整：network: timed out」。对照 repair 边：`ArkError` 时保留第一次的结果。
+
+### 结论 4：「保留手里那张卡」的修法必须回答「保留的值不值得保留」
+第一版把「重读失败就保留 fallback 卡」写成无条件保留，探针 P9（fallback 声明了类型但 `fields={}`）实测出**我自己引入的回归**：空卡以 `ok=True` 交付并缓存 24h，比原来的 fatal 更糟（原来至少 errors 里有传输原因，iOS 会说「识别不完整」）。修法是 `keep = bool(fallback_fields) and any(not is_blank(value) …)`，只有真读到东西才保留。→ 探针场景必须包含「新政策作用在最坏输入上」那一格。
+
+### 本轮改动与验证
+- `merge_repair` 改名 **`merge_reread`** 并落到两条付费二次读边上（语义不变：并集、空值不覆盖），新增 `omitted_keys()` 供两条边共用「点名被省略的字段」；重读失败保留可读卡、判据回到数据本身、且用 `reread_failed` 守卫**不再追加 repair 调用**（一次超时之后不该继续花钱）。`test_repair.py` 同步改引用，检查名 `merge-repair-is-a-union-that-never-blanks` → `the-second-read-is-a-union-that-never-blanks`（旧名指向已不存在的符号）。
+- 新增 `backend/test_fallback.py` 16 检查，挂进 `test_pipeline.py` 入口（+3 行，PAT 无 `workflow` scope 改不了 ci.yml）。核心不变式写在文件头：**第二次付费读只能加或改、不能删；读不到第二遍就交出第一遍那张卡**。含 8 场景「验收对象==交付对象」矩阵、9 种类型的「空重读不许吃掉必填字段」矩阵、以及「两条边对同一对 payload 必须合成同一张卡」的 `both-paid-second-reads-apply-the-same-merge`。
+- 本机全套 **114 项**全绿（30 用例 + 13 server + 15 ark + 13 passes + 11 cache + 16 repair + **16 fallback**），`compileall` exit 0，CI 的密钥/隐私扫描本地预跑 clean，新测试文件控制台输出 **0 个非 ASCII 字符**。
+- **变异探针 8/8 被点名的检查抓到、退出码均为 1**，还原后复跑全绿：M1 整份采纳第二次读（改前行为）、M2 空值可覆盖、M3 无条件保留 fallback、M4 超时后仍追加 repair、M5 超时清空卡（改前行为）、M6 静默恢复不报 warning、M7 `omitted_keys` 恒空、M8 跳过 typed 重读。
+- 按 round 51 教训 16，本轮 CI/发布脚本一开始就修好那两处：`/logs` 按 gzip 魔数与 Content-Type 分流解压、`build_opener(NoRedirect)` 真正装上、各子命令独立可重入（不再顺序链式崩一个断全链）。
+
+### 故意没做（都属用户可见文案的触达变化，按分级门禁等真机点头）
+①**空卡当成功交付**：typed 抽取回 `{}` 时 `ok=True`（P11），手机插入一张零字段的卡且不给任何解释、还缓存 24h；改它必须同时给一条会显示在手机上的 error 文案。②**`unknown` 的 ok 语义与 iOS 分支错位**：`PassStore.swift:80` 那句「这张截图里没有认出可用的凭证…」要求 `ok=false`，而后端只在 fallback 传输失败时才发 `ok=false`+`unknown` → 该显示时不显示、显示时语义又错。两条都记入 `known_issues.md` 与 `next_tasks.md` 待拍板区。③**不给 fallback 边加「字段数不得减少」的硬门禁**：与 round 51 同理，正确判据是合并后的结构性错误数，不是键的个数。
