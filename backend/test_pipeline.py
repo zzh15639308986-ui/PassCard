@@ -514,4 +514,7 @@ if __name__ == "__main__":
     print()
     import test_repair
     exit_code |= test_repair.run()
+    print()
+    import test_fallback
+    exit_code |= test_fallback.run()
     sys.exit(exit_code)

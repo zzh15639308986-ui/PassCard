@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ark import ArkError, strip_to_json
 from passes import PASS_TYPES, SPEC, validate
-from pipeline import (MISSING_PREFIX, RecognitionPipeline, merge_repair,
+from pipeline import (MISSING_PREFIX, RecognitionPipeline, merge_reread,
                       split_errors)
 
 
@@ -340,19 +340,19 @@ def check_split_matches_validate():
     return problems
 
 
-@check("merge-repair-is-a-union-that-never-blanks")
+@check("the-second-read-is-a-union-that-never-blanks")
 def check_merge_unit():
     original = {"a": "1", "b": "", "c": "3"}
     repaired = {"a": "2", "c": None, "d": "4"}
     before = (dict(original), dict(repaired))
-    merged = merge_repair(original, repaired)
+    merged = merge_reread(original, repaired)
     problems = expect(merged == {"a": "2", "b": "", "c": "3", "d": "4"},
                       "unexpected merge result: %r" % merged)
     problems += expect((original, repaired) == before,
-                       "merge_repair mutated its inputs: %r %r" % (original, repaired))
-    problems += expect(merge_repair({}, {"a": "1"}) == {"a": "1"},
+                       "merge_reread mutated its inputs: %r %r" % (original, repaired))
+    problems += expect(merge_reread({}, {"a": "1"}) == {"a": "1"},
                        "an empty original lost the repair payload")
-    problems += expect(merge_repair({"a": "1"}, {}) == {"a": "1"},
+    problems += expect(merge_reread({"a": "1"}, {}) == {"a": "1"},
                        "an empty repair wiped the original")
     return problems
 

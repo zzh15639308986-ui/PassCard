@@ -59,16 +59,21 @@ def split_errors(errors):
     return structural, missing
 
 
-def merge_repair(original, repaired):
-    """The repair round only sees the structural errors and its prompt tells it
-    to leave everything else alone, so a key it dropped or blanked keeps the
-    value the first extraction read. Accepting the repaired object wholesale
-    let one paid round delete a correct train_no / price, and the truncated
-    result was then cached as a hit."""
+def merge_reread(original, reread):
+    """Both paid second reads -- the typed re-extract after a fallback and the
+    repair round -- are prompted to omit whatever the screenshot does not show,
+    so a key they dropped or blanked keeps the value the first read got.
+    Accepting the second object wholesale let one paid call delete a correct
+    train_no / seat / price, and the truncated card was then cached as a hit."""
     merged = dict(original)
-    merged.update({key: value for key, value in repaired.items()
+    merged.update({key: value for key, value in reread.items()
                    if not is_blank(value)})
     return merged
+
+
+def omitted_keys(original, reread):
+    return sorted(key for key, value in original.items()
+                  if not is_blank(value) and is_blank(reread.get(key)))
 
 
 class RecognitionPipeline:
@@ -166,26 +171,50 @@ class RecognitionPipeline:
             return self._finish(digest, UNKNOWN, {}, [], warnings, started,
                                 snapshot, fallback_used)
 
+        fallback_fields = None
         if fields is not None:
             if not validate(pass_type, fields):
                 return self._finish(digest, pass_type, fields, [], warnings,
                                     started, snapshot, fallback_used)
             warnings.append("fallback result failed validation, "
                             "retrying with the typed prompt")
+            fallback_fields = fields
             fields = None
 
+        reread_failed = False
         try:
-            _, fields = unwrap(self.client.complete_json(
+            _, reread = unwrap(self.client.complete_json(
                 prompts.extract_system(pass_type),
                 prompts.extract_user(pass_type), data_url))
         except ArkError as exc:
-            return self._finish(digest, pass_type, {}, [str(exc)], warnings,
-                                started, snapshot, fallback_used, fatal=True)
+            # Worth keeping only if the fallback actually read something: an
+            # empty card would come back ok=True with nothing on it, which is
+            # worse than the transport error the phone can explain.
+            keep = bool(fallback_fields) and any(
+                not is_blank(value) for value in fallback_fields.values())
+            if not keep:
+                return self._finish(digest, pass_type, {}, [str(exc)], warnings,
+                                    started, snapshot, fallback_used, fatal=True)
+            # The fallback already read a card worth showing, so blanking it
+            # because the second read timed out turned three paid calls into an
+            # empty one. The verdict comes from the data instead, and no repair
+            # round is spent on top of a transport failure.
+            warnings.append("typed re-read failed, kept the fallback: %s" % exc)
+            fields = fallback_fields
+            reread_failed = True
+        else:
+            fields = reread
+            if fallback_fields is not None:
+                fields = merge_reread(fallback_fields, reread)
+                dropped = omitted_keys(fallback_fields, reread)
+                if dropped:
+                    warnings.append("typed re-read omitted %s, kept the fallback"
+                                    % ", ".join(dropped))
 
         errors = validate(pass_type, fields)
         if errors:
             structural, missing = split_errors(errors)
-            if structural and self.repair:
+            if structural and self.repair and not reread_failed:
                 try:
                     _, repaired = unwrap(self.client.complete_json(
                         prompts.extract_system(pass_type),
@@ -193,14 +222,12 @@ class RecognitionPipeline:
                     # Judge the object that will actually be served: merging
                     # first is what makes "fewer structural errors" mean the
                     # card the phone gets is better, not just the raw payload.
-                    candidate = merge_repair(fields, repaired)
+                    candidate = merge_reread(fields, repaired)
                     candidate_errors = validate(pass_type, candidate)
                     candidate_structural, candidate_missing = split_errors(
                         candidate_errors)
                     if len(candidate_structural) < len(structural):
-                        dropped = sorted(key for key, value in fields.items()
-                                         if not is_blank(value)
-                                         and is_blank(repaired.get(key)))
+                        dropped = omitted_keys(fields, repaired)
                         if dropped:
                             warnings.append(
                                 "repair omitted %s, kept the first extraction"
